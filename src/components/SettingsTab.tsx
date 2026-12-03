@@ -8,6 +8,7 @@ import { withDayOverride } from '../utils/fieldDays';
 import { getErrorMessage } from '../utils/errors';
 import { useToast } from './ui/toast';
 import Dialog from './ui/Dialog';
+import NativeSelect from './ui/NativeSelect';
 
 interface SettingsTabProps {
   settings: Settings;
@@ -157,7 +158,7 @@ const EditFieldServiceDayModal: React.FC<EditFieldServiceDayModalProps> = ({
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Day of Week</label>
-              <select
+              <NativeSelect
                 value={localDay.day}
                 onChange={(e) => setLocalDay(prev => ({ 
                   ...prev, 
@@ -175,12 +176,12 @@ const EditFieldServiceDayModal: React.FC<EditFieldServiceDayModalProps> = ({
                     {option.label} {option.disabled ? '(already configured)' : ''}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Service Type</label>
-              <select
+              <NativeSelect
                 value={localDay.type}
                 onChange={(e) => setLocalDay(prev => ({ 
                   ...prev, 
@@ -190,7 +191,7 @@ const EditFieldServiceDayModal: React.FC<EditFieldServiceDayModalProps> = ({
               >
                 <option value="h2h">House to House / Return Visits</option>
                 <option value="cart">Cart Witnessing</option>
-              </select>
+              </NativeSelect>
             </div>
             
             <div>
