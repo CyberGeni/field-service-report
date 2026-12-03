@@ -16,9 +16,10 @@ interface HomeTabProps {
   profile?: Profile | null;
   onOpenPerson?: (personId: string) => void;
   onUpdateSettings: (settings: Partial<Settings>) => Promise<void> | void;
+  onOpenSettings?: () => void;
 }
 
-const HomeTab: React.FC<HomeTabProps> = ({ records, settings, profile, onOpenPerson, onUpdateSettings }) => {
+const HomeTab: React.FC<HomeTabProps> = ({ records, settings, profile, onOpenPerson, onUpdateSettings, onOpenSettings }) => {
   // A planned day being changed - most often taken off for something that came up
   const [planningDate, setPlanningDate] = useState<string | null>(null);
   // Everything below is rebuilt from "now" on each render; this just makes sure a
@@ -30,8 +31,12 @@ const HomeTab: React.FC<HomeTabProps> = ({ records, settings, profile, onOpenPer
   const yearlyStats = calculateYearlyStats(records, settings, profile);
   const plan = generateFieldServicePlan(records, settings, currentMonth, profile);
   
-  const monthProgress = getProgressPercentage(monthlyStats.totalHours, monthlyStats.targetHours);
-  const yearProgress = getProgressPercentage(yearlyStats.totalHours, yearlyStats.targetHours);
+  // A publisher with an open goal has no target, which is stored as 0. There is
+  // then nothing to be ahead of or behind, so no progress or pace is shown.
+  const hasMonthlyTarget = monthlyStats.targetHours > 0;
+  const hasYearlyTarget = yearlyStats.targetHours > 0;
+  const monthProgress = hasMonthlyTarget ? getProgressPercentage(monthlyStats.totalHours, monthlyStats.targetHours) : 0;
+  const yearProgress = hasYearlyTarget ? getProgressPercentage(yearlyStats.totalHours, yearlyStats.targetHours) : 0;
 
   // Get time of day greeting
   const getTimeOfDayGreeting = () => {
@@ -77,6 +82,26 @@ const HomeTab: React.FC<HomeTabProps> = ({ records, settings, profile, onOpenPer
   // Get target display with color-coded status
   const getTargetDisplay = () => {
     const monthName = getMonthName(currentMonth).split(' ')[0];
+
+    if (!hasMonthlyTarget) {
+      return (
+        <div className="text-center">
+          <span>No hour target for {monthName}</span>
+          <p className="text-xs text-gray-500 mt-1">
+            Open goal
+            {onOpenSettings && (
+              <>
+                {' · '}
+                <button type="button" onClick={onOpenSettings} className="text-blue-600 font-medium hover:underline">
+                  Set a target
+                </button>
+              </>
+            )}
+          </p>
+        </div>
+      );
+    }
+
     const hasRequirements = profile?.service_type && hasHourRequirement(profile.service_type);
     const serviceTypeInfo = hasRequirements ? getServiceTypeTargets(profile.service_type) : null;
     const targetSource = serviceTypeInfo ? serviceTypeInfo.label : 'Personal Goal';
@@ -148,7 +173,9 @@ const HomeTab: React.FC<HomeTabProps> = ({ records, settings, profile, onOpenPer
         </h1>
         <p className="text-gray-600 text-lg tracking-tight">
           Today is <span className="font-semibold">{todaysDate}</span>
-          {plan.hoursNeeded <= 0 ? (
+          {!hasMonthlyTarget ? (
+            <>.</>
+          ) : plan.hoursNeeded <= 0 ? (
             <> and you have met this month&apos;s target</>
           ) : nextPlannedDay ? (
             nextPlannedIsToday ? (
@@ -184,7 +211,7 @@ const HomeTab: React.FC<HomeTabProps> = ({ records, settings, profile, onOpenPer
                {formatHoursMinutes(monthlyStats.totalHours)}
             </div>
             <p className="text-sm text-gray-600 font-medium">
-              {Math.round(monthProgress)}%
+              {hasMonthlyTarget ? `${Math.round(monthProgress)}%` : 'this month'}
             </p>
           </div>
         </CircularProgress>
@@ -367,19 +394,23 @@ const HomeTab: React.FC<HomeTabProps> = ({ records, settings, profile, onOpenPer
             </span>
           </div>
           
-          <div className="bg-[#F3F4F6] rounded-full h-3">
-            <div 
-              className={`rounded-full h-3 transition-all duration-500 ${getProgressBarColor(yearlyStats.totalHours, yearlyStats.targetHours)}`}
-              style={{ width: `${Math.min(100, yearProgress)}%` }}
-            />
-          </div>
-          
-          <div className="flex justify-between text-sm text-gray-600">
-            <span>Target: {yearlyStats.targetHours}h</span>
-            <span>{Math.round(yearProgress)}%</span>
-          </div>
-          
-          {yearlyStats.monthsRemaining > 0 && (
+          {hasYearlyTarget && (
+            <>
+              <div className="bg-[#F3F4F6] rounded-full h-3">
+                <div
+                  className={`rounded-full h-3 transition-all duration-500 ${getProgressBarColor(yearlyStats.totalHours, yearlyStats.targetHours)}`}
+                  style={{ width: `${Math.min(100, yearProgress)}%` }}
+                />
+              </div>
+
+              <div className="flex justify-between text-sm text-gray-600">
+                <span>Target: {yearlyStats.targetHours}h</span>
+                <span>{Math.round(yearProgress)}%</span>
+              </div>
+            </>
+          )}
+
+          {hasYearlyTarget && yearlyStats.monthsRemaining > 0 && (
             <div className="pt-3 border-t border-gray-100">
               <p className="text-sm text-gray-600">
                 <span className="font-medium">{formatHoursMinutesShort(yearlyStats.hoursPerMonthNeeded)}/month</span> needed 

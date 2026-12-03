@@ -435,7 +435,9 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
                     />
                   </div>
                 )}
-                <div className={`grid gap-3 ${isEdit ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {/* Stacked, not side by side: a phone has no room for two full dates in a
+                    row, and the second one ran under its calendar icon */}
+                <div className="grid gap-3 grid-cols-1">
                   <div className="space-y-1.5">
                     <label htmlFor="person-met" className="block text-sm font-semibold text-gray-800">Date met</label>
                     <input

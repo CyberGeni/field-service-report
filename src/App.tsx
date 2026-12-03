@@ -177,6 +177,18 @@ function App() {
   };
   const clearOpenPerson = () => setOpenPersonId(null);
 
+  // Going back to publisher from pioneering ends the pioneer requirement, so the
+  // target goes back to an open goal rather than carrying 50h/600h along. Done here,
+  // at the switch, so a target a publisher later sets for themselves is left alone.
+  const updateProfileAndTargets: typeof updateProfile = async updates => {
+    const wasPioneer = Boolean(profile?.service_type && hasHourRequirement(profile.service_type));
+    const result = await updateProfile(updates);
+    if (wasPioneer && updates.service_type === 'publisher') {
+      await updateSettings({ monthlyTarget: 0, yearlyTarget: 0 });
+    }
+    return result;
+  };
+
   const renderActiveTab = () => {
     switch (activeTab) {
       case 'log':
@@ -196,7 +208,7 @@ function App() {
           />
         );
       case 'home':
-        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} />;
+        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} onOpenSettings={() => setActiveTab('settings')} />;
       case 'calendar':
         return <CalendarTab records={records} settings={settings} profile={profile} onSaveRecord={saveRecord} onDeleteRecord={deleteRecord} onUpdateSettings={updateSettings} />;
       case 'stats':
@@ -209,13 +221,13 @@ function App() {
             settings={settings} 
             profile={profile}
             onUpdateSettings={updateSettings} 
-            onUpdateProfile={updateProfile}
+            onUpdateProfile={updateProfileAndTargets}
             onUploadAvatar={uploadAvatar}
             onSignOut={signOut} 
           />
         );
       default:
-        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} />;
+        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} onOpenSettings={() => setActiveTab('settings')} />;
     }
   };
 

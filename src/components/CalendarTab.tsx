@@ -8,6 +8,7 @@ import { getDayOverride, getFieldDayOn } from '../utils/fieldDays';
 import DayPlanSheet from './DayPlanSheet';
 import { useToast } from './ui/toast';
 import Dialog from './ui/Dialog';
+import NativeSelect from './ui/NativeSelect';
 import { motion } from 'motion/react';
 import { dur, ease } from '../lib/motion';
 import { useStudents } from '../hooks/useStudents';
@@ -21,6 +22,16 @@ interface CalendarTabProps {
   onDeleteRecord?: (id: string) => void;
   onUpdateSettings: (settings: Partial<Settings>) => Promise<void> | void;
 }
+
+// An address is there to tell two people with the same name apart, and the start of
+// it does that. In full it makes the picker's options run on far past the field.
+const ADDRESS_IN_OPTION = 28;
+const studentOptionLabel = (student: { name: string; address?: string | null }) => {
+  const address = (student.address ?? '').trim();
+  if (!address) return student.name;
+  const short = address.length > ADDRESS_IN_OPTION ? `${address.slice(0, ADDRESS_IN_OPTION).trimEnd()}…` : address;
+  return `${student.name} — ${short}`;
+};
 
 interface StudentVisitEntry {
   entryId: string;
@@ -427,15 +438,15 @@ const EntryModal: React.FC<EntryModalProps> = ({
                       {/* Student picker — hidden for existing visits (student identity is fixed) */}
                       {!entry.visitId && !entry.isNew ? (
                         <div className="space-y-2">
-                          <select value={entry.studentId}
+                          <NativeSelect value={entry.studentId}
                             onChange={e => updateStudentEntry(entry.entryId, { studentId: e.target.value })}
                             disabled={saving}
                             className="w-full p-3 bg-white rounded-xl border border-blue-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm disabled:opacity-60 disabled:cursor-not-allowed">
                             <option value="">Select a student…</option>
                             {students.map(s => (
-                              <option key={s.id} value={s.id}>{s.name} — {s.address}</option>
+                              <option key={s.id} value={s.id}>{studentOptionLabel(s)}</option>
                             ))}
-                          </select>
+                          </NativeSelect>
                           <button type="button"
                             onClick={() => updateStudentEntry(entry.entryId, { isNew: true, studentId: '' })}
                             disabled={saving}

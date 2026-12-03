@@ -48,9 +48,11 @@ const parseDayOverrides = (value: unknown): FieldDayOverride[] => {
   });
 };
 
+// No hour target to start with: a publisher has an open goal until they choose one,
+// and pioneers are held to their service type's requirement instead of these.
 const DEFAULT_SETTINGS: Settings = {
-  monthlyTarget: 10,
-  yearlyTarget: 120,
+  monthlyTarget: 0,
+  yearlyTarget: 0,
   fieldServiceDays: [
     { day: 6, type: 'h2h', potentialHours: 4, label: 'Saturday - House to House/Return Visits' },
     { day: 0, type: 'h2h', potentialHours: 3, label: 'Sunday - House to House/Return Visits' }

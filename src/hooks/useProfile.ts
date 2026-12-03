@@ -228,7 +228,8 @@ export function useProfile(user: User | null) {
       case 'regular_pioneer':
         return { monthlyTarget: 50, yearlyTarget: 600 };
       default:
-        return { monthlyTarget: 10, yearlyTarget: 120 };
+        // A publisher has an open goal: no target until they set one
+        return { monthlyTarget: 0, yearlyTarget: 0 };
     }
   }
 
