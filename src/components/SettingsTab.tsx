@@ -579,6 +579,118 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
   );
 };
 
+interface PublisherTargetsProps {
+  monthlyTarget: number;
+  yearlyTarget: number;
+  onSave: (targets: { monthlyTarget: number; yearlyTarget: number }, message: string) => void;
+}
+
+/**
+ * A publisher's own hour target. There is no requirement to meet, so the default is
+ * an open goal - no target at all - and a target is something they opt into. A
+ * target of 0 is how "no target" is stored.
+ */
+const PublisherTargets: React.FC<PublisherTargetsProps> = ({ monthlyTarget, yearlyTarget, onSave }) => {
+  const hasTarget = monthlyTarget > 0 || yearlyTarget > 0;
+  // What is typed is held here and only saved on leaving the field, so a number
+  // half-typed (or cleared to type a new one) is never saved or snapped back
+  const [monthlyDraft, setMonthlyDraft] = useState(String(monthlyTarget || ''));
+  const [yearlyDraft, setYearlyDraft] = useState(String(yearlyTarget || ''));
+
+  useEffect(() => setMonthlyDraft(String(monthlyTarget || '')), [monthlyTarget]);
+  useEffect(() => setYearlyDraft(String(yearlyTarget || '')), [yearlyTarget]);
+
+  const commit = (field: 'monthlyTarget' | 'yearlyTarget') => {
+    const draft = field === 'monthlyTarget' ? monthlyDraft : yearlyDraft;
+    const current = field === 'monthlyTarget' ? monthlyTarget : yearlyTarget;
+    const max = field === 'monthlyTarget' ? 100 : 1200;
+    const value = Math.min(max, Math.max(0, Math.round(Number(draft) || 0)));
+
+    if (value === current) {
+      // Nothing changed, but tidy what is shown (a cleared field goes back to its value)
+      if (field === 'monthlyTarget') setMonthlyDraft(String(current || ''));
+      else setYearlyDraft(String(current || ''));
+      return;
+    }
+    onSave(
+      { monthlyTarget, yearlyTarget, [field]: value },
+      value > 0
+        ? `${field === 'monthlyTarget' ? 'Monthly' : 'Yearly'} target set to ${value}h`
+        : `${field === 'monthlyTarget' ? 'Monthly' : 'Yearly'} target removed`
+    );
+  };
+
+  if (!hasTarget) {
+    return (
+      <div className="bg-green-50 border border-green-200 rounded-xl p-4">
+        <p className="text-green-800 font-medium mb-1">Open goal</p>
+        <p className="text-sm text-green-700 mb-4">
+          As a publisher there&apos;s no hour requirement. Set a target if you&apos;d like something to aim for.
+        </p>
+        <button
+          type="button"
+          onClick={() => onSave({ monthlyTarget: 10, yearlyTarget: 120 }, 'Target set to 10h a month, 120h a year')}
+          className="px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-xl hover:bg-green-700 transition-colors"
+        >
+          Set a target
+        </button>
+      </div>
+    );
+  }
+
+  const inputClass =
+    'w-full p-3 bg-gray-50 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-colors';
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-gray-600">
+        Your personal goal. Leave a field empty to have no target for it.
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="monthly-target" className="block text-sm font-medium text-gray-700 mb-2">Monthly (hours)</label>
+          <input
+            id="monthly-target"
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            placeholder="None"
+            value={monthlyDraft}
+            onChange={e => setMonthlyDraft(e.target.value)}
+            onBlur={() => commit('monthlyTarget')}
+            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label htmlFor="yearly-target" className="block text-sm font-medium text-gray-700 mb-2">Yearly (hours)</label>
+          <input
+            id="yearly-target"
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="1200"
+            placeholder="None"
+            value={yearlyDraft}
+            onChange={e => setYearlyDraft(e.target.value)}
+            onBlur={() => commit('yearlyTarget')}
+            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            className={inputClass}
+          />
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => onSave({ monthlyTarget: 0, yearlyTarget: 0 }, 'Back to an open goal')}
+        className="text-sm font-medium text-gray-500 hover:text-red-600 transition-colors"
+      >
+        Remove target
+      </button>
+    </div>
+  );
+};
+
 const SettingsTab: React.FC<SettingsTabProps> = ({ 
   settings, 
   profile,
@@ -714,23 +826,17 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
     }
   };
 
-  const handleTargetChange = async (field: 'monthlyTarget' | 'yearlyTarget', value: number) => {
+  const handleTargetsChange = async (targets: { monthlyTarget: number; yearlyTarget: number }, message: string) => {
+    const previous = localSettings;
+    const updatedSettings = { ...localSettings, ...targets };
+    setLocalSettings(updatedSettings);
     try {
-      const updatedSettings = { ...localSettings, [field]: value };
-      setLocalSettings(updatedSettings);
       await onUpdateSettings(updatedSettings);
-      addToast({
-        type: 'success',
-        title: 'Target Updated',
-        description: `${field === 'monthlyTarget' ? 'Monthly' : 'Yearly'} target updated successfully`
-      });
+      addToast({ type: 'success', title: 'Target updated', description: message });
     } catch (error) {
       console.error('Error updating target:', error);
-      addToast({
-        type: 'error',
-        title: 'Update Failed',
-        description: 'Failed to save target'
-      });
+      setLocalSettings(previous);
+      addToast({ type: 'error', title: 'Update Failed', description: 'Failed to save target' });
     }
   };
 
@@ -838,38 +944,11 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
-            <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-4">
-              <p className="text-green-800 font-medium mb-1">Personal Goals</p>
-              <p className="text-xs text-green-600">
-                As a publisher, you can set your own personal service goals
-              </p>
-            </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Monthly Target (hours)</label>
-              <input
-                type="number"
-                min="1"
-                max="100"
-                value={localSettings.monthlyTarget}
-                onChange={(e) => handleTargetChange('monthlyTarget', parseInt(e.target.value) || 10)}
-                className="w-full p-3 bg-gray-50 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-colors"
-              />
-            </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Yearly Target (hours)</label>
-              <input
-                type="number"
-                min="12"
-                max="1000"
-                value={localSettings.yearlyTarget}
-                onChange={(e) => handleTargetChange('yearlyTarget', parseInt(e.target.value) || 120)}
-                className="w-full p-3 bg-gray-50 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-colors"
-              />
-            </div>
-          </div>
+          <PublisherTargets
+            monthlyTarget={localSettings.monthlyTarget}
+            yearlyTarget={localSettings.yearlyTarget}
+            onSave={handleTargetsChange}
+          />
         )}
       </div>
 

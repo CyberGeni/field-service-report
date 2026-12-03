@@ -17,8 +17,9 @@ export const getServiceTypeTargets = (serviceType: string) => {
     case 'publisher':
     default:
       return { 
-        monthlyTarget: 10, // Default suggestion
-        yearlyTarget: 120, // Default suggestion
+        // An open goal: a publisher sets their own target, or none at all
+        monthlyTarget: 0,
+        yearlyTarget: 0,
         label: 'Publisher',
         hasRequirement: false
       };
