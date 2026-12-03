@@ -185,8 +185,12 @@ const loadTrackingStart = async (userId: string): Promise<string> => {
   if (error) throw error;
   if (data?.start_month) return data.start_month;
 
-  // A device that used the local ledger already started tracking back then
-  const startMonth = readLegacyTrackingStart(userId) || getCurrentMonth();
+  // A device that used the local ledger already started tracking back then.
+  // Otherwise start with last month, not this one: the report due right now is last
+  // month's, and starting at this month would skip it - so someone who arrives in
+  // early December would never be asked about November. A month with nothing
+  // logged is never asked about, so this costs a new user nothing.
+  const startMonth = readLegacyTrackingStart(userId) || addMonths(getCurrentMonth(), -1);
 
   const { error: insertError } = await supabase
     .from('report_tracking')
