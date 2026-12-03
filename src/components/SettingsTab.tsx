@@ -922,7 +922,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       <div className="bg-white rounded-xl p-6">
         <div className="flex items-center space-x-3 mb-4">
           <Target size={24} className="text-green-500" />
-          <h3 className="text-lg font-semibold text-gray-800">Hour Requirements</h3>
+          <h3 className="text-lg font-semibold text-gray-800">{serviceTypeHasRequirements ? 'Hour Requirements' : 'Hour Target'}</h3>
         </div>
         
         {serviceTypeHasRequirements ? (
