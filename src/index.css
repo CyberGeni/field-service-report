@@ -10,6 +10,32 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/*
+ * Date and time fields keep to the width they are given.
+ *
+ * iOS Safari sizes a native date field to its own idea of a minimum width and
+ * ignores width: 100%, so in a narrow sheet or a two-column row the field pushes
+ * out past its box. Dropping the native appearance lets it shrink like any other
+ * input; the tap still opens the system date picker. Safari also centres the
+ * value, which reads as broken next to left-aligned fields.
+ */
+@layer base {
+  input[type='date'],
+  input[type='time'],
+  input[type='month'],
+  input[type='datetime-local'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  input::-webkit-date-and-time-value {
+    text-align: left;
+  }
+}
+
 .font-libre-franklin {
   font-family: 'Libre Franklin', sans-serif;
 }
