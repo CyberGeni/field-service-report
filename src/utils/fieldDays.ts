@@ -1,10 +1,12 @@
 import { FieldDayOverride, FieldServiceDay, Settings } from '../types';
-import { getDateString, isPriorityFieldDay } from './dateUtils';
+import { getDateString, getDefaultMaxExtraHours, getMaxExtraHours, isPriorityFieldDay } from './dateUtils';
 
 /** What a date holds as far as going out is concerned, one-off changes included. */
 export interface FieldDayOn {
   type: 'h2h' | 'cart';
   potentialHours: number;
+  // How far past potentialHours the plan may push the day when the month is short
+  maxExtraHours: number;
   isPriority: boolean;
   // 'weekly': one of the usual days; 'override': set for this date alone
   source: 'weekly' | 'override';
@@ -36,6 +38,9 @@ export const getFieldDayOn = (settings: Settings, date: string): FieldDayOn | nu
     return {
       type: override.type,
       potentialHours: override.potentialHours,
+      // The usual day's own setting when there is one - a cart shift capped by work
+      // stays capped on a date given different hours - else the type's default
+      maxExtraHours: usual && usual.type === override.type ? getMaxExtraHours(usual) : getDefaultMaxExtraHours(override.type),
       // A date set aside on purpose is one the plan should lean on - most often it is
       // there to make up for a day taken off
       isPriority: true,
@@ -45,7 +50,13 @@ export const getFieldDayOn = (settings: Settings, date: string): FieldDayOn | nu
   }
 
   return usual
-    ? { type: usual.type, potentialHours: usual.potentialHours, isPriority: isPriorityFieldDay(usual), source: 'weekly' }
+    ? {
+        type: usual.type,
+        potentialHours: usual.potentialHours,
+        maxExtraHours: getMaxExtraHours(usual),
+        isPriority: isPriorityFieldDay(usual),
+        source: 'weekly'
+      }
     : null;
 };
 

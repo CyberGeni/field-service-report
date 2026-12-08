@@ -3,7 +3,7 @@ import { AuthError } from '@supabase/supabase-js';
 import { User, Target, Calendar, LogOut, Camera, Edit, X, Plus, Trash2, CheckCircle, HardHat } from 'lucide-react';
 import { Settings, Profile, FieldServiceDay } from '../types';
 import { getServiceTypeTargets, getServiceTypeLabel, getServiceTypeDescription, hasHourRequirement } from '../utils/serviceTypes';
-import { getDateString, isPriorityFieldDay } from '../utils/dateUtils';
+import { getDateString, getMaxExtraHours, isPriorityFieldDay, MAX_EXTRA_HOURS_LIMIT } from '../utils/dateUtils';
 import { withDayOverride } from '../utils/fieldDays';
 import { getErrorMessage } from '../utils/errors';
 import { useToast } from './ui/toast';
@@ -216,6 +216,33 @@ const EditFieldServiceDayModal: React.FC<EditFieldServiceDayModalProps> = ({
                 placeholder="Enter hours"
                 className="w-full p-3 bg-gray-50 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
+            </div>
+
+            {/* How far the plan may push this day when the usual week falls short */}
+            <div>
+              <span className="block text-sm font-medium text-gray-700 mb-2">Can go over by</span>
+              <div role="radiogroup" aria-label="Can go over by" className="grid grid-cols-4 gap-1 p-1 bg-gray-100 rounded-xl">
+                {Array.from({ length: MAX_EXTRA_HOURS_LIMIT + 1 }, (_, hours) => {
+                  const selected = getMaxExtraHours(localDay) === hours;
+                  return (
+                    <button
+                      key={hours}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setLocalDay(prev => ({ ...prev, maxExtraHours: hours }))}
+                      className={`h-10 rounded-lg text-sm font-medium transition-colors ${
+                        selected ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'
+                      }`}
+                    >
+                      {hours === 0 ? 'No extra' : `+${hours}h`}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-xs text-gray-500">
+                When your usual hours won't reach the target, the plan can add up to this much to the day.
+              </p>
             </div>
 
             {/* Which days the plan leans on first when the month needs less than
@@ -1001,6 +1028,9 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
                   </div>
                   <p className="text-sm text-gray-600">
                     {fieldDay.type === 'h2h' ? 'House to House/Return Visits' : 'Cart Witnessing'} • {fieldDay.potentialHours}h
+                    {getMaxExtraHours(fieldDay) > 0 && (
+                      <span className="text-gray-500"> (up to +{getMaxExtraHours(fieldDay)}h)</span>
+                    )}
                   </p>
                 </div>
                 <div className="flex items-center">

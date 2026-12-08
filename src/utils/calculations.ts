@@ -5,6 +5,7 @@ import {
   getDaysElapsedInMonth,
   getTotalMinutes,
   isInCurrentServiceYear,
+  getMaxExtraHours,
   isPriorityFieldDay
 } from './dateUtils';
 import { getFieldDayOn } from './fieldDays';
@@ -364,12 +365,41 @@ const getPlanFingerprint = (settings: Settings, month: string, targetHours: numb
     target: Math.round(targetHours * 60),
     week: [...settings.fieldServiceDays]
       .sort((a, b) => a.day - b.day)
-      .map(day => [day.day, day.type, day.potentialHours, isPriorityFieldDay(day)]),
+      .map(day => [day.day, day.type, day.potentialHours, isPriorityFieldDay(day), getMaxExtraHours(day)]),
     changes: (settings.dayOverrides ?? [])
       .filter(change => change.date.startsWith(month))
       .sort((a, b) => a.date.localeCompare(b.date))
       .map(change => (change.kind === 'off' ? [change.date, 'off'] : [change.date, change.type, change.potentialHours]))
   });
+
+/**
+ * Push days past their usual time to close a gap the usual week cannot cover.
+ *
+ * The time set aside for a day is a suggestion, not a wall: a 2h cart shift can run to
+ * 3h and a 4h morning to 5h when that is what the target takes. Priority days carry
+ * the extra first, spread evenly so no one day takes it all; the rest are only pushed
+ * once every priority day is at its limit. Each day goes no further than its own
+ * maxExtraHours - a cart shift fixed around work can be set to never stretch.
+ *
+ * `planned` holds each candidate's hours so far (by date) and is updated in place.
+ * Returns what could not be placed even then.
+ */
+const stretchDays = (candidates: PlanCandidate[], planned: Map<string, number>, gap: number): number => {
+  let remaining = gap;
+  for (const group of [candidates.filter(c => c.isPriority), candidates.filter(c => !c.isPriority)]) {
+    if (remaining <= HOUR_EPSILON) break;
+    const room = group.map(c => Math.max(0, c.potentialHours + c.maxExtraHours - (planned.get(c.date) ?? 0)));
+    const totalRoom = room.reduce((sum, value) => sum + value, 0);
+    if (totalRoom <= HOUR_EPSILON) continue;
+    const placing = Math.min(remaining, totalRoom);
+    const extra = allocateHours(placing, room);
+    group.forEach((c, index) => {
+      if (extra[index] > HOUR_EPSILON) planned.set(c.date, (planned.get(c.date) ?? 0) + extra[index]);
+    });
+    remaining -= placing;
+  }
+  return Math.max(0, remaining);
+};
 
 interface BuiltPlan {
   plan: FieldServicePlan;
@@ -407,6 +437,7 @@ const buildPlan = (
     hoursNeeded: 0,
     totalCapacity: 0,
     shortfallHours: 0,
+    stretchedHours: 0,
     onPaceToMeetTarget: true
   };
 
@@ -449,6 +480,7 @@ const buildPlan = (
       dayName: DAY_NAMES[new Date(year, monthNum - 1, day).getDay()],
       type: fieldDay.type,
       potentialHours: fieldDay.potentialHours,
+      maxExtraHours: fieldDay.maxExtraHours,
       isPriority: fieldDay.isPriority,
       isOneOff: fieldDay.source === 'override',
       note: fieldDay.note
@@ -456,12 +488,19 @@ const buildPlan = (
   }
 
   const totalCapacity = candidates.reduce((sum, candidate) => sum + candidate.potentialHours, 0);
-  const summary = {
+  const stretchCapacity = candidates.reduce(
+    (sum, candidate) => sum + candidate.potentialHours + candidate.maxExtraHours,
+    0
+  );
+  const shortfallHours = Math.max(0, hoursNeeded - stretchCapacity);
+  const withSummary = (days: FieldServicePlanDay[]): FieldServicePlan => ({
+    days,
     hoursNeeded,
     totalCapacity,
-    shortfallHours: Math.max(0, hoursNeeded - totalCapacity),
-    onPaceToMeetTarget: totalCapacity >= hoursNeeded - HOUR_EPSILON
-  };
+    shortfallHours,
+    stretchedHours: days.reduce((sum, day) => sum + Math.max(0, day.plannedHours - day.potentialHours), 0),
+    onPaceToMeetTarget: shortfallHours <= HOUR_EPSILON
+  });
 
   const toPlanDay = (candidate: PlanCandidate, plannedHours: number): FieldServicePlanDay => ({
     ...candidate,
@@ -485,8 +524,10 @@ const buildPlan = (
       const savedHours = new Map(saved.days.map(day => [day.date, day.hours]));
       const days = candidates
         .filter(candidate => (savedHours.get(candidate.date) ?? 0) > HOUR_EPSILON)
-        .map(candidate => toPlanDay(candidate, Math.min(candidate.potentialHours, savedHours.get(candidate.date)!)));
-      return { plan: { days, ...summary }, toSave: null };
+        .map(candidate =>
+          toPlanDay(candidate, Math.min(candidate.potentialHours + candidate.maxExtraHours, savedHours.get(candidate.date)!))
+        );
+      return { plan: withSummary(days), toSave: null };
     }
   }
 
@@ -499,10 +540,20 @@ const buildPlan = (
     hoursNeeded - priorityFirst.hoursPlaced
   );
 
-  const days = [...priorityFirst.days, ...fallback.days].sort((a, b) => a.date.localeCompare(b.date));
+  let days = [...priorityFirst.days, ...fallback.days].sort((a, b) => a.date.localeCompare(b.date));
+
+  // Every day at its usual time and still short: stretch them
+  const gap = hoursNeeded - priorityFirst.hoursPlaced - fallback.hoursPlaced;
+  if (gap > HOUR_EPSILON) {
+    const planned = new Map(days.map(day => [day.date, day.plannedHours]));
+    stretchDays(candidates, planned, gap);
+    days = candidates
+      .filter(candidate => (planned.get(candidate.date) ?? 0) > HOUR_EPSILON)
+      .map(candidate => toPlanDay(candidate, planned.get(candidate.date)!));
+  }
 
   return {
-    plan: { days, ...summary },
+    plan: withSummary(days),
     toSave: steady
       ? { month, fingerprint, loggedAtSave: loggedHours, days: days.map(day => ({ date: day.date, hours: day.plannedHours })) }
       : null

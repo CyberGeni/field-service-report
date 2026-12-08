@@ -300,11 +300,18 @@ const HomeTab: React.FC<HomeTabProps> = ({ records, settings, profile, onOpenPer
                 </>
               ) : (
                 <>
-                  Even with a full day every time, you would finish{' '}
+                  Even with every day stretched as far as it can go, you would finish{' '}
                   <span className="font-semibold">{formatHoursMinutesShort(plan.shortfallHours)}</span> short. Add an
-                  extra day by tapping it on the Calendar, or give your usual days more time in Settings.
+                  extra day by tapping it on the Calendar, or let your usual days go further in Settings.
                 </>
               )}
+            </div>
+          )}
+
+          {/* The usual week falls short but stretching the days covers it */}
+          {plan.onPaceToMeetTarget && plan.stretchedHours > 0 && (
+            <div className="mb-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-sm">
+              Your usual hours won't reach the target, so some days have extra time added.
             </div>
           )}
 
@@ -335,9 +342,18 @@ const HomeTab: React.FC<HomeTabProps> = ({ records, settings, profile, onOpenPer
                   <div className="text-right">
                     <p className="font-semibold text-gray-800">
                       {formatHoursMinutesShort(day.plannedHours)}
+                      {day.plannedHours > day.potentialHours + 0.01 && (
+                        <span className="ml-1.5 text-xs font-medium text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full align-middle">
+                          +{formatHoursMinutesShort(day.plannedHours - day.potentialHours)}
+                        </span>
+                      )}
                     </p>
                     <p className="text-xs text-gray-600">
-                      {day.isMaxed ? 'full day' : `of ${formatHoursMinutesShort(day.potentialHours)} set aside`}
+                      {day.plannedHours > day.potentialHours + 0.01
+                        ? `usually ${formatHoursMinutesShort(day.potentialHours)}`
+                        : day.isMaxed
+                          ? 'full day'
+                          : `of ${formatHoursMinutesShort(day.potentialHours)} set aside`}
                     </p>
                   </div>
                 </div>

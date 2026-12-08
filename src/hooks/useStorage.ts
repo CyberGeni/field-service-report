@@ -23,6 +23,7 @@ interface FieldServiceDayRow {
   potential_hours?: number;
   label?: string;
   isPriority?: boolean;
+  maxExtraHours?: number;
 }
 
 interface SettingsRow {
@@ -181,7 +182,9 @@ export const useStorage = () => {
           label: fsd.label || `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][fsd.day]} - ${fsd.type === 'h2h' ? 'House to House/Return Visits' : 'Cart Witnessing'}`,
           // Left undefined on a day saved before priority existed, which the planner
           // reads as "follow the type" rather than as "not a priority"
-          isPriority: fsd.isPriority
+          isPriority: fsd.isPriority,
+          // Likewise undefined on older days: the planner then uses the type's default
+          maxExtraHours: typeof fsd.maxExtraHours === 'number' ? fsd.maxExtraHours : undefined
         }));
         console.log('✅ Using field_service_days_config');
       } catch (e) {
