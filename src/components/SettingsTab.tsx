@@ -628,25 +628,42 @@ const PublisherTargets: React.FC<PublisherTargetsProps> = ({ monthlyTarget, year
   useEffect(() => setMonthlyDraft(String(monthlyTarget || '')), [monthlyTarget]);
   useEffect(() => setYearlyDraft(String(yearlyTarget || '')), [yearlyTarget]);
 
+  // The two are one target seen two ways: a month is a twelfth of the year. Targets
+  // are stored in whole hours, so a yearly figure that does not split evenly gives the
+  // nearest whole month (100h a year is about 8h a month) and is kept as typed.
+  const monthlyFor = (yearly: number) => Math.min(100, Math.round(yearly / 12));
+  const isLinked = (monthly: number, yearly: number) => monthlyFor(yearly) === monthly;
+
   const commit = (field: 'monthlyTarget' | 'yearlyTarget') => {
     const draft = field === 'monthlyTarget' ? monthlyDraft : yearlyDraft;
     const current = field === 'monthlyTarget' ? monthlyTarget : yearlyTarget;
     const max = field === 'monthlyTarget' ? 100 : 1200;
     const value = Math.min(max, Math.max(0, Math.round(Number(draft) || 0)));
 
-    if (value === current) {
+    const linkedAlready =
+      field === 'monthlyTarget' ? yearlyTarget === value * 12 : monthlyTarget === monthlyFor(value);
+    if (value === current && linkedAlready) {
       // Nothing changed, but tidy what is shown (a cleared field goes back to its value)
       if (field === 'monthlyTarget') setMonthlyDraft(String(current || ''));
       else setYearlyDraft(String(current || ''));
       return;
     }
-    onSave(
-      { monthlyTarget, yearlyTarget, [field]: value },
-      value > 0
-        ? `${field === 'monthlyTarget' ? 'Monthly' : 'Yearly'} target set to ${value}h`
-        : `${field === 'monthlyTarget' ? 'Monthly' : 'Yearly'} target removed`
-    );
+
+    // Clearing either one is going back to an open goal
+    if (value === 0) {
+      onSave({ monthlyTarget: 0, yearlyTarget: 0 }, 'Back to an open goal');
+      return;
+    }
+
+    const targets =
+      field === 'monthlyTarget'
+        ? { monthlyTarget: value, yearlyTarget: value * 12 }
+        : { monthlyTarget: monthlyFor(value), yearlyTarget: value };
+    onSave(targets, `Target set to ${targets.monthlyTarget}h a month, ${targets.yearlyTarget}h a year`);
   };
+
+  // Saved before the two were linked, and no longer telling the same story
+  const mismatched = monthlyTarget > 0 && yearlyTarget > 0 && !isLinked(monthlyTarget, yearlyTarget);
 
   if (!hasTarget) {
     return (
@@ -672,7 +689,7 @@ const PublisherTargets: React.FC<PublisherTargetsProps> = ({ monthlyTarget, year
   return (
     <div className="space-y-4">
       <p className="text-sm text-gray-600">
-        Your personal goal. Leave a field empty to have no target for it.
+        Your personal goal. Change either one and the other follows: a month is a twelfth of the year.
       </p>
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -708,6 +725,46 @@ const PublisherTargets: React.FC<PublisherTargetsProps> = ({ monthlyTarget, year
           />
         </div>
       </div>
+      {mismatched ? (
+        <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-800">
+          <p>
+            {monthlyTarget}h a month adds up to {monthlyTarget * 12}h a year, not {yearlyTarget}h. Which is right?
+          </p>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <button
+              type="button"
+              onClick={() =>
+                onSave(
+                  { monthlyTarget, yearlyTarget: monthlyTarget * 12 },
+                  `Target set to ${monthlyTarget}h a month, ${monthlyTarget * 12}h a year`
+                )
+              }
+              className="h-9 px-3 rounded-lg bg-white border border-amber-300 font-medium hover:bg-amber-100 transition-colors"
+            >
+              Use {monthlyTarget * 12}h a year
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onSave(
+                  { monthlyTarget: monthlyFor(yearlyTarget), yearlyTarget },
+                  `Target set to ${monthlyFor(yearlyTarget)}h a month, ${yearlyTarget}h a year`
+                )
+              }
+              className="h-9 px-3 rounded-lg bg-white border border-amber-300 font-medium hover:bg-amber-100 transition-colors"
+            >
+              Use {monthlyFor(yearlyTarget)}h a month
+            </button>
+          </div>
+        </div>
+      ) : (
+        monthlyTarget > 0 && yearlyTarget > 0 && (
+          <p className="text-xs text-gray-500">
+            {yearlyTarget !== monthlyTarget * 12 ? 'About ' : ''}
+            {monthlyTarget}h a month · {yearlyTarget}h a year
+          </p>
+        )
+      )}
       <button
         type="button"
         onClick={() => onSave({ monthlyTarget: 0, yearlyTarget: 0 }, 'Back to an open goal')}
