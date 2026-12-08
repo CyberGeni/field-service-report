@@ -44,13 +44,21 @@ export const getDueReason = (person: Student, date: string): DueReason | null =>
 const REASON_ORDER: Record<DueReason, number> = { overdue: 0, promised: 1, usualDay: 2 };
 
 /**
- * Everyone to call on during `date`, most pressing first: anyone still to visit ahead
- * of anyone already visited, then overdue before promised before usual days.
+ * The day's reminders: everyone planned for `date` - the day they asked for, or one
+ * of their usual days - with anyone still to visit ahead of anyone already visited,
+ * and agreed days before usual ones.
+ *
+ * Someone whose agreed day has gone by is not carried over onto every day after it:
+ * this is a reminder for the day, not a list of what is owed. Their person page still
+ * says they are overdue, and they come back here on their next usual day.
  */
 export const getVisitsDueOn = (people: Student[], date: string): DueVisit[] =>
   people
-    .map(person => {
-      const reason = getDueReason(person, date);
+    .map((person): DueVisit | null => {
+      let reason = getDueReason(person, date);
+      if (reason === 'overdue') {
+        reason = person.preferred_days.includes(weekdayOf(date)) ? 'usualDay' : null;
+      }
       return reason ? { person, reason, visitedToday: person.last_visit_date === date } : null;
     })
     .filter((due): due is DueVisit => due !== null)
