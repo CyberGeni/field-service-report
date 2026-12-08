@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { ServiceRecord, ServiceActivity, Settings, FieldServiceDay, FieldDayOverride } from '../types';
+import { ServiceRecord, ServiceActivity, Settings, FieldServiceDay, FieldDayOverride, SavedMonthPlan } from '../types';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './useAuth';
 import { useToast } from '../components/ui/toast';
@@ -23,6 +23,7 @@ interface FieldServiceDayRow {
   potential_hours?: number;
   label?: string;
   isPriority?: boolean;
+  maxExtraHours?: number;
 }
 
 interface SettingsRow {
@@ -31,7 +32,27 @@ interface SettingsRow {
   field_service_days_config?: FieldServiceDayRow[];
   field_service_days?: number[];
   day_overrides?: unknown;
+  front_load?: boolean | null;
+  month_plan?: unknown;
 }
+
+/** A saved front-loaded plan as stored, or null when it is missing or malformed. */
+const parseMonthPlan = (value: unknown): SavedMonthPlan | null => {
+  if (!value || typeof value !== 'object') return null;
+  const plan = value as Record<string, unknown>;
+  if (typeof plan.month !== 'string' || !/^\d{4}-\d{2}$/.test(plan.month)) return null;
+  if (typeof plan.fingerprint !== 'string' || !Array.isArray(plan.days)) return null;
+  const loggedAtSave = Number(plan.loggedAtSave);
+  if (!Number.isFinite(loggedAtSave)) return null;
+  const days = plan.days.flatMap(day => {
+    const entry = day as Record<string, unknown>;
+    const hours = Number(entry?.hours);
+    return typeof entry?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.date) && Number.isFinite(hours) && hours >= 0
+      ? [{ date: entry.date, hours }]
+      : [];
+  });
+  return { month: plan.month, fingerprint: plan.fingerprint, loggedAtSave, days };
+};
 
 /** One-off days off and extra days as stored, keeping only entries that make sense. */
 const parseDayOverrides = (value: unknown): FieldDayOverride[] => {
@@ -48,9 +69,11 @@ const parseDayOverrides = (value: unknown): FieldDayOverride[] => {
   });
 };
 
+// No hour target to start with: a publisher has an open goal until they choose one,
+// and pioneers are held to their service type's requirement instead of these.
 const DEFAULT_SETTINGS: Settings = {
-  monthlyTarget: 10,
-  yearlyTarget: 120,
+  monthlyTarget: 0,
+  yearlyTarget: 0,
   fieldServiceDays: [
     { day: 6, type: 'h2h', potentialHours: 4, label: 'Saturday - House to House/Return Visits' },
     { day: 0, type: 'h2h', potentialHours: 3, label: 'Sunday - House to House/Return Visits' }
@@ -110,7 +133,10 @@ export const useStorage = () => {
             setSettings(prev => ({
               ...newSettings,
               fieldServiceDays: payload.new.field_service_days_config ? newSettings.fieldServiceDays : prev.fieldServiceDays,
-              dayOverrides: Array.isArray(payload.new.day_overrides) ? newSettings.dayOverrides : prev.dayOverrides
+              dayOverrides: Array.isArray(payload.new.day_overrides) ? newSettings.dayOverrides : prev.dayOverrides,
+              // Same for the front-load columns on a database that predates them
+              frontLoad: 'front_load' in payload.new ? newSettings.frontLoad : prev.frontLoad,
+              monthPlan: 'month_plan' in payload.new ? newSettings.monthPlan : prev.monthPlan
             }));
             settingsLoadedRef.current = true;
           }
@@ -156,7 +182,9 @@ export const useStorage = () => {
           label: fsd.label || `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][fsd.day]} - ${fsd.type === 'h2h' ? 'House to House/Return Visits' : 'Cart Witnessing'}`,
           // Left undefined on a day saved before priority existed, which the planner
           // reads as "follow the type" rather than as "not a priority"
-          isPriority: fsd.isPriority
+          isPriority: fsd.isPriority,
+          // Likewise undefined on older days: the planner then uses the type's default
+          maxExtraHours: typeof fsd.maxExtraHours === 'number' ? fsd.maxExtraHours : undefined
         }));
         console.log('✅ Using field_service_days_config');
       } catch (e) {
@@ -193,6 +221,8 @@ export const useStorage = () => {
       yearlyTarget: settingsData.yearly_target,
       fieldServiceDays,
       dayOverrides: parseDayOverrides(settingsData.day_overrides),
+      frontLoad: Boolean(settingsData.front_load),
+      monthPlan: parseMonthPlan(settingsData.month_plan),
       username: '', // We'll get this from profile
       password: '' // Not stored in database
     };
@@ -513,7 +543,9 @@ export const useStorage = () => {
       yearly_target: updatedSettings.yearlyTarget,
       field_service_days: updatedSettings.fieldServiceDays.map(fsd => fsd.day), // Legacy format for compatibility
       field_service_days_config: updatedSettings.fieldServiceDays, // New format with full structure
-      day_overrides: updatedSettings.dayOverrides ?? []
+      day_overrides: updatedSettings.dayOverrides ?? [],
+      front_load: Boolean(updatedSettings.frontLoad),
+      month_plan: updatedSettings.monthPlan ?? null
     };
 
     // Settings apply on the device immediately and upload behind the user, so the

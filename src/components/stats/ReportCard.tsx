@@ -69,6 +69,9 @@ const ReportCard: React.FC<ReportCardProps> = ({
   const showStatus = Boolean(submission) || (trackingStartMonth !== null && report.monthKey >= trackingStartMonth);
   const StatusIcon = STATUS_STYLE[status.tone].icon;
   const inProgress = report.monthKey === getCurrentMonth();
+  // A month from before tracking began still gets the button: reports handed in back
+  // then can be recorded here. Only the "not reported" warning is held back for them.
+  const showMarkButton = showStatus || !inProgress;
 
   const handleCopy = async () => {
     const succeeded = await copy(formatReportText({ ...report, hours: reportedMinutes / MINUTES_PER_HOUR }));
@@ -166,12 +169,12 @@ const ReportCard: React.FC<ReportCardProps> = ({
         </div>
       )}
 
-      <div className={`grid gap-2 ${showStatus ? 'grid-cols-2' : 'grid-cols-1'}`}>
+      <div className={`grid gap-2 ${showMarkButton ? 'grid-cols-2' : 'grid-cols-1'}`}>
         <button type="button" onClick={handleCopy} disabled={loading} className="h-12 rounded-[14px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-[15px] font-semibold flex items-center justify-center gap-2">
           {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
           {copied ? 'Copied' : 'Copy report'}
         </button>
-        {showStatus && (
+        {showMarkButton && (
           submission ? (
             <button type="button" onClick={() => onUnmarkReported(report.monthKey)} className="h-12 rounded-[14px] border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-[15px] font-semibold">
               Undo reported

@@ -3,11 +3,12 @@ import { AuthError } from '@supabase/supabase-js';
 import { User, Target, Calendar, LogOut, Camera, Edit, X, Plus, Trash2, CheckCircle, HardHat } from 'lucide-react';
 import { Settings, Profile, FieldServiceDay } from '../types';
 import { getServiceTypeTargets, getServiceTypeLabel, getServiceTypeDescription, hasHourRequirement } from '../utils/serviceTypes';
-import { getDateString, isPriorityFieldDay } from '../utils/dateUtils';
+import { getDateString, getMaxExtraHours, isPriorityFieldDay, MAX_EXTRA_HOURS_LIMIT } from '../utils/dateUtils';
 import { withDayOverride } from '../utils/fieldDays';
 import { getErrorMessage } from '../utils/errors';
 import { useToast } from './ui/toast';
 import Dialog from './ui/Dialog';
+import NativeSelect from './ui/NativeSelect';
 
 interface SettingsTabProps {
   settings: Settings;
@@ -157,7 +158,7 @@ const EditFieldServiceDayModal: React.FC<EditFieldServiceDayModalProps> = ({
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Day of Week</label>
-              <select
+              <NativeSelect
                 value={localDay.day}
                 onChange={(e) => setLocalDay(prev => ({ 
                   ...prev, 
@@ -175,12 +176,12 @@ const EditFieldServiceDayModal: React.FC<EditFieldServiceDayModalProps> = ({
                     {option.label} {option.disabled ? '(already configured)' : ''}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Service Type</label>
-              <select
+              <NativeSelect
                 value={localDay.type}
                 onChange={(e) => setLocalDay(prev => ({ 
                   ...prev, 
@@ -190,7 +191,7 @@ const EditFieldServiceDayModal: React.FC<EditFieldServiceDayModalProps> = ({
               >
                 <option value="h2h">House to House / Return Visits</option>
                 <option value="cart">Cart Witnessing</option>
-              </select>
+              </NativeSelect>
             </div>
             
             <div>
@@ -215,6 +216,33 @@ const EditFieldServiceDayModal: React.FC<EditFieldServiceDayModalProps> = ({
                 placeholder="Enter hours"
                 className="w-full p-3 bg-gray-50 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
+            </div>
+
+            {/* How far the plan may push this day when the usual week falls short */}
+            <div>
+              <span className="block text-sm font-medium text-gray-700 mb-2">Can go over by</span>
+              <div role="radiogroup" aria-label="Can go over by" className="grid grid-cols-4 gap-1 p-1 bg-gray-100 rounded-xl">
+                {Array.from({ length: MAX_EXTRA_HOURS_LIMIT + 1 }, (_, hours) => {
+                  const selected = getMaxExtraHours(localDay) === hours;
+                  return (
+                    <button
+                      key={hours}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setLocalDay(prev => ({ ...prev, maxExtraHours: hours }))}
+                      className={`h-10 rounded-lg text-sm font-medium transition-colors ${
+                        selected ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'
+                      }`}
+                    >
+                      {hours === 0 ? 'No extra' : `+${hours}h`}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-xs text-gray-500">
+                When your usual hours won't reach the target, the plan can add up to this much to the day.
+              </p>
             </div>
 
             {/* Which days the plan leans on first when the month needs less than
@@ -579,6 +607,175 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
   );
 };
 
+interface PublisherTargetsProps {
+  monthlyTarget: number;
+  yearlyTarget: number;
+  onSave: (targets: { monthlyTarget: number; yearlyTarget: number }, message: string) => void;
+}
+
+/**
+ * A publisher's own hour target. There is no requirement to meet, so the default is
+ * an open goal - no target at all - and a target is something they opt into. A
+ * target of 0 is how "no target" is stored.
+ */
+const PublisherTargets: React.FC<PublisherTargetsProps> = ({ monthlyTarget, yearlyTarget, onSave }) => {
+  const hasTarget = monthlyTarget > 0 || yearlyTarget > 0;
+  // What is typed is held here and only saved on leaving the field, so a number
+  // half-typed (or cleared to type a new one) is never saved or snapped back
+  const [monthlyDraft, setMonthlyDraft] = useState(String(monthlyTarget || ''));
+  const [yearlyDraft, setYearlyDraft] = useState(String(yearlyTarget || ''));
+
+  useEffect(() => setMonthlyDraft(String(monthlyTarget || '')), [monthlyTarget]);
+  useEffect(() => setYearlyDraft(String(yearlyTarget || '')), [yearlyTarget]);
+
+  // The two are one target seen two ways: a month is a twelfth of the year. Targets
+  // are stored in whole hours, so a yearly figure that does not split evenly gives the
+  // nearest whole month (100h a year is about 8h a month) and is kept as typed.
+  const monthlyFor = (yearly: number) => Math.min(100, Math.round(yearly / 12));
+  const isLinked = (monthly: number, yearly: number) => monthlyFor(yearly) === monthly;
+
+  const commit = (field: 'monthlyTarget' | 'yearlyTarget') => {
+    const draft = field === 'monthlyTarget' ? monthlyDraft : yearlyDraft;
+    const current = field === 'monthlyTarget' ? monthlyTarget : yearlyTarget;
+    const max = field === 'monthlyTarget' ? 100 : 1200;
+    const value = Math.min(max, Math.max(0, Math.round(Number(draft) || 0)));
+
+    const linkedAlready =
+      field === 'monthlyTarget' ? yearlyTarget === value * 12 : monthlyTarget === monthlyFor(value);
+    if (value === current && linkedAlready) {
+      // Nothing changed, but tidy what is shown (a cleared field goes back to its value)
+      if (field === 'monthlyTarget') setMonthlyDraft(String(current || ''));
+      else setYearlyDraft(String(current || ''));
+      return;
+    }
+
+    // Clearing either one is going back to an open goal
+    if (value === 0) {
+      onSave({ monthlyTarget: 0, yearlyTarget: 0 }, 'Back to an open goal');
+      return;
+    }
+
+    const targets =
+      field === 'monthlyTarget'
+        ? { monthlyTarget: value, yearlyTarget: value * 12 }
+        : { monthlyTarget: monthlyFor(value), yearlyTarget: value };
+    onSave(targets, `Target set to ${targets.monthlyTarget}h a month, ${targets.yearlyTarget}h a year`);
+  };
+
+  // Saved before the two were linked, and no longer telling the same story
+  const mismatched = monthlyTarget > 0 && yearlyTarget > 0 && !isLinked(monthlyTarget, yearlyTarget);
+
+  if (!hasTarget) {
+    return (
+      <div className="bg-green-50 border border-green-200 rounded-xl p-4">
+        <p className="text-green-800 font-medium mb-1">Open goal</p>
+        <p className="text-sm text-green-700 mb-4">
+          As a publisher there&apos;s no hour requirement. Set a target if you&apos;d like something to aim for.
+        </p>
+        <button
+          type="button"
+          onClick={() => onSave({ monthlyTarget: 10, yearlyTarget: 120 }, 'Target set to 10h a month, 120h a year')}
+          className="px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-xl hover:bg-green-700 transition-colors"
+        >
+          Set a target
+        </button>
+      </div>
+    );
+  }
+
+  const inputClass =
+    'w-full p-3 bg-gray-50 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-colors';
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-gray-600">
+        Your personal goal. Change either one and the other follows: a month is a twelfth of the year.
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="monthly-target" className="block text-sm font-medium text-gray-700 mb-2">Monthly (hours)</label>
+          <input
+            id="monthly-target"
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            placeholder="None"
+            value={monthlyDraft}
+            onChange={e => setMonthlyDraft(e.target.value)}
+            onBlur={() => commit('monthlyTarget')}
+            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label htmlFor="yearly-target" className="block text-sm font-medium text-gray-700 mb-2">Yearly (hours)</label>
+          <input
+            id="yearly-target"
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="1200"
+            placeholder="None"
+            value={yearlyDraft}
+            onChange={e => setYearlyDraft(e.target.value)}
+            onBlur={() => commit('yearlyTarget')}
+            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            className={inputClass}
+          />
+        </div>
+      </div>
+      {mismatched ? (
+        <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-800">
+          <p>
+            {monthlyTarget}h a month adds up to {monthlyTarget * 12}h a year, not {yearlyTarget}h. Which is right?
+          </p>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <button
+              type="button"
+              onClick={() =>
+                onSave(
+                  { monthlyTarget, yearlyTarget: monthlyTarget * 12 },
+                  `Target set to ${monthlyTarget}h a month, ${monthlyTarget * 12}h a year`
+                )
+              }
+              className="h-9 px-3 rounded-lg bg-white border border-amber-300 font-medium hover:bg-amber-100 transition-colors"
+            >
+              Use {monthlyTarget * 12}h a year
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onSave(
+                  { monthlyTarget: monthlyFor(yearlyTarget), yearlyTarget },
+                  `Target set to ${monthlyFor(yearlyTarget)}h a month, ${yearlyTarget}h a year`
+                )
+              }
+              className="h-9 px-3 rounded-lg bg-white border border-amber-300 font-medium hover:bg-amber-100 transition-colors"
+            >
+              Use {monthlyFor(yearlyTarget)}h a month
+            </button>
+          </div>
+        </div>
+      ) : (
+        monthlyTarget > 0 && yearlyTarget > 0 && (
+          <p className="text-xs text-gray-500">
+            {yearlyTarget !== monthlyTarget * 12 ? 'About ' : ''}
+            {monthlyTarget}h a month · {yearlyTarget}h a year
+          </p>
+        )
+      )}
+      <button
+        type="button"
+        onClick={() => onSave({ monthlyTarget: 0, yearlyTarget: 0 }, 'Back to an open goal')}
+        className="text-sm font-medium text-gray-500 hover:text-red-600 transition-colors"
+      >
+        Remove target
+      </button>
+    </div>
+  );
+};
+
 const SettingsTab: React.FC<SettingsTabProps> = ({ 
   settings, 
   profile,
@@ -700,6 +897,18 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
   };
 
   const todayString = getDateString(new Date());
+  const handleToggleFrontLoad = async (frontLoad: boolean) => {
+    const previous = localSettings;
+    const updatedSettings = { ...localSettings, frontLoad, monthPlan: null };
+    setLocalSettings(updatedSettings);
+    try {
+      await onUpdateSettings(updatedSettings);
+    } catch (error) {
+      console.error('Error saving front-load setting:', error);
+      setLocalSettings(previous);
+    }
+  };
+
   const upcomingOverrides = (localSettings.dayOverrides ?? []).filter(override => override.date >= todayString);
 
   const removeOverride = async (date: string) => {
@@ -714,23 +923,17 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
     }
   };
 
-  const handleTargetChange = async (field: 'monthlyTarget' | 'yearlyTarget', value: number) => {
+  const handleTargetsChange = async (targets: { monthlyTarget: number; yearlyTarget: number }, message: string) => {
+    const previous = localSettings;
+    const updatedSettings = { ...localSettings, ...targets };
+    setLocalSettings(updatedSettings);
     try {
-      const updatedSettings = { ...localSettings, [field]: value };
-      setLocalSettings(updatedSettings);
       await onUpdateSettings(updatedSettings);
-      addToast({
-        type: 'success',
-        title: 'Target Updated',
-        description: `${field === 'monthlyTarget' ? 'Monthly' : 'Yearly'} target updated successfully`
-      });
+      addToast({ type: 'success', title: 'Target updated', description: message });
     } catch (error) {
       console.error('Error updating target:', error);
-      addToast({
-        type: 'error',
-        title: 'Update Failed',
-        description: 'Failed to save target'
-      });
+      setLocalSettings(previous);
+      addToast({ type: 'error', title: 'Update Failed', description: 'Failed to save target' });
     }
   };
 
@@ -815,7 +1018,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       <div className="bg-white rounded-xl p-6">
         <div className="flex items-center space-x-3 mb-4">
           <Target size={24} className="text-green-500" />
-          <h3 className="text-lg font-semibold text-gray-800">Hour Requirements</h3>
+          <h3 className="text-lg font-semibold text-gray-800">{serviceTypeHasRequirements ? 'Hour Requirements' : 'Hour Target'}</h3>
         </div>
         
         {serviceTypeHasRequirements ? (
@@ -838,38 +1041,11 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
-            <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-4">
-              <p className="text-green-800 font-medium mb-1">Personal Goals</p>
-              <p className="text-xs text-green-600">
-                As a publisher, you can set your own personal service goals
-              </p>
-            </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Monthly Target (hours)</label>
-              <input
-                type="number"
-                min="1"
-                max="100"
-                value={localSettings.monthlyTarget}
-                onChange={(e) => handleTargetChange('monthlyTarget', parseInt(e.target.value) || 10)}
-                className="w-full p-3 bg-gray-50 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-colors"
-              />
-            </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Yearly Target (hours)</label>
-              <input
-                type="number"
-                min="12"
-                max="1000"
-                value={localSettings.yearlyTarget}
-                onChange={(e) => handleTargetChange('yearlyTarget', parseInt(e.target.value) || 120)}
-                className="w-full p-3 bg-gray-50 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-colors"
-              />
-            </div>
-          </div>
+          <PublisherTargets
+            monthlyTarget={localSettings.monthlyTarget}
+            yearlyTarget={localSettings.yearlyTarget}
+            onSave={handleTargetsChange}
+          />
         )}
       </div>
 
@@ -909,6 +1085,9 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
                   </div>
                   <p className="text-sm text-gray-600">
                     {fieldDay.type === 'h2h' ? 'House to House/Return Visits' : 'Cart Witnessing'} • {fieldDay.potentialHours}h
+                    {getMaxExtraHours(fieldDay) > 0 && (
+                      <span className="text-gray-500"> (up to +{getMaxExtraHours(fieldDay)}h)</span>
+                    )}
                   </p>
                 </div>
                 <div className="flex items-center">
@@ -942,6 +1121,24 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
             <p className="font-medium">No field service days configured</p>
             <p className="text-sm">Add the days you go out, and how long you have on each, to get a plan for the month</p>
           </div>
+        )}
+        {/* How the month's hours spread over these days. Switching either way drops
+            the saved plan so the next one is laid out fresh. */}
+        {localSettings.fieldServiceDays.length > 0 && (
+          <label className="mt-4 flex items-start space-x-3 p-3 bg-gray-50 rounded-xl border border-gray-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(localSettings.frontLoad)}
+              onChange={(e) => handleToggleFrontLoad(e.target.checked)}
+              className="mt-0.5 w-4 h-4 text-purple-600 rounded focus:ring-2 focus:ring-purple-500"
+            />
+            <span>
+              <span className="block text-sm font-medium text-gray-700">Front-load my month</span>
+              <span className="block text-xs text-gray-500">
+                Heavier days early in the month, lighter ones at the end, so there's room to catch up.
+              </span>
+            </span>
+          </label>
         )}
       </div>
 

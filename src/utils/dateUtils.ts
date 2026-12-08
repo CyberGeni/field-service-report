@@ -72,6 +72,19 @@ export const isFieldServiceDay = (date: Date, fieldServiceDays: FieldServiceDay[
 export const isPriorityFieldDay = (fieldServiceDay: FieldServiceDay): boolean =>
   fieldServiceDay.isPriority ?? fieldServiceDay.type === 'h2h';
 
+/** The most a stretch may add to a day: three hours. */
+export const MAX_EXTRA_HOURS_LIMIT = 3;
+
+/**
+ * How many hours past its usual time a day may be pushed when the month falls short.
+ * Cart shifts are often fixed around work, so they default to an hour; house to house
+ * is more flexible and defaults to two. The user can set either, per day.
+ */
+export const getDefaultMaxExtraHours = (type: FieldServiceDay['type']): number => (type === 'cart' ? 1 : 2);
+
+export const getMaxExtraHours = (fieldServiceDay: Pick<FieldServiceDay, 'type' | 'maxExtraHours'>): number =>
+  Math.min(MAX_EXTRA_HOURS_LIMIT, Math.max(0, fieldServiceDay.maxExtraHours ?? getDefaultMaxExtraHours(fieldServiceDay.type)));
+
 /**
  * A calendar date as YYYY-MM-DD, read in the user's own timezone.
  *

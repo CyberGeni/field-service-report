@@ -22,6 +22,8 @@ import { useTimer } from './hooks/useTimer';
 import { useAuth } from './hooks/useAuth';
 import { useProfile } from './hooks/useProfile';
 import { hasHourRequirement } from './utils/serviceTypes';
+import { getMonthPlanToSave } from './utils/calculations';
+import { usePlanClock } from './hooks/usePlanClock';
 
 type AuthView = 'splash' | 'signin' | 'signup' | 'forgot-password';
 
@@ -94,6 +96,22 @@ function App() {
       }
     }
   }, [profile?.service_type, storageLoading]);
+
+  // A front-loaded plan holds steady only if it is kept. Whenever the running month's
+  // plan has to be laid out afresh - first switched on, behind its pace, or the days
+  // or target it was built from changed - save the new one, once, for every screen
+  // and device to read. planPeriod re-checks at the evening cutoff and at midnight,
+  // when a planned day that went unworked puts the user behind.
+  const planPeriod = usePlanClock();
+  useEffect(() => {
+    if (storageLoading || !user || !profile || !settings.frontLoad) return;
+    const toSave = getMonthPlanToSave(records, settings, profile);
+    if (toSave && JSON.stringify(toSave) !== JSON.stringify(settings.monthPlan ?? null)) {
+      updateSettings({ monthPlan: toSave });
+    }
+    // updateSettings is a fresh function each render; the inputs below are what matter
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [records, settings, profile, storageLoading, user, planPeriod]);
 
   // Show loading screen while checking auth or loading data
   if (authLoading || (user && (profileLoading || storageLoading))) {
@@ -177,6 +195,18 @@ function App() {
   };
   const clearOpenPerson = () => setOpenPersonId(null);
 
+  // Going back to publisher from pioneering ends the pioneer requirement, so the
+  // target goes back to an open goal rather than carrying 50h/600h along. Done here,
+  // at the switch, so a target a publisher later sets for themselves is left alone.
+  const updateProfileAndTargets: typeof updateProfile = async updates => {
+    const wasPioneer = Boolean(profile?.service_type && hasHourRequirement(profile.service_type));
+    const result = await updateProfile(updates);
+    if (wasPioneer && updates.service_type === 'publisher') {
+      await updateSettings({ monthlyTarget: 0, yearlyTarget: 0 });
+    }
+    return result;
+  };
+
   const renderActiveTab = () => {
     switch (activeTab) {
       case 'log':
@@ -196,7 +226,7 @@ function App() {
           />
         );
       case 'home':
-        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} />;
+        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} onOpenSettings={() => setActiveTab('settings')} />;
       case 'calendar':
         return <CalendarTab records={records} settings={settings} profile={profile} onSaveRecord={saveRecord} onDeleteRecord={deleteRecord} onUpdateSettings={updateSettings} />;
       case 'stats':
@@ -209,13 +239,13 @@ function App() {
             settings={settings} 
             profile={profile}
             onUpdateSettings={updateSettings} 
-            onUpdateProfile={updateProfile}
+            onUpdateProfile={updateProfileAndTargets}
             onUploadAvatar={uploadAvatar}
             onSignOut={signOut} 
           />
         );
       default:
-        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} />;
+        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} onOpenSettings={() => setActiveTab('settings')} />;
     }
   };
 

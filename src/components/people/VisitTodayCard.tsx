@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { BookOpen, Check, MapPin } from 'lucide-react';
 import { motion } from 'motion/react';
 import { spring } from '../../lib/motion';
@@ -6,8 +6,9 @@ import { useStudents } from '../../hooks/useStudents';
 import { usePlanClock } from '../../hooks/usePlanClock';
 import { getDateString } from '../../utils/dateUtils';
 import { DueVisit, formatShortDate, getVisitsDueOn, parseLocalDate, WEEKDAY_SHORT } from '../../utils/people';
-import { useToast } from '../ui/toast';
 import { PersonAvatar, PersonPhoto } from './PersonBits';
+import VisitSheet from './VisitSheet';
+import { Student } from '../../types';
 
 interface VisitTodayCardProps {
   // Opens a person's page; left out, the cards are not tappable
@@ -38,8 +39,12 @@ const VisitTodayCard: React.FC<VisitTodayCardProps> = ({ onOpenPerson }) => {
   // Re-read at midnight, so a screen left open moves on to the new day's list
   usePlanClock();
   const today = getDateString(new Date());
-  const { students, visits, saveStudentVisit, deleteStudentVisit } = useStudents();
-  const { addToast } = useToast();
+  const { students, visits, deleteStudentVisit } = useStudents();
+  // Who a "Visit" tap is recording a call for: the sheet asks what was covered, notes
+  // and the next visit, or saves just the call. Kept after closing so the sheet can
+  // animate away with its content still in it.
+  const [recording, setRecording] = useState<Student | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const due = useMemo(() => getVisitsDueOn(students, today), [students, today]);
   if (due.length === 0) return null;
@@ -54,15 +59,6 @@ const VisitTodayCard: React.FC<VisitTodayCardProps> = ({ onOpenPerson }) => {
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .find(visit => !visit.notes && !visit.place_stopped);
 
-  const markVisited = async (item: DueVisit) => {
-    try {
-      await saveStudentVisit({ student_id: item.person.id, visit_date: today }, { silent: true });
-      addToast({ type: 'success', title: 'Visited', description: `${item.person.name} is ticked off for today`, duration: 3000 });
-    } catch (err) {
-      console.error('Could not mark visited:', err);
-      addToast({ type: 'error', title: 'Not saved', description: 'Could not mark that visit. Please try again.' });
-    }
-  };
 
   return (
     <section aria-labelledby="visit-today-title" className="bg-white rounded-2xl p-4 pt-[18px] space-y-3 shadow-sm">
@@ -121,7 +117,7 @@ const VisitTodayCard: React.FC<VisitTodayCardProps> = ({ onOpenPerson }) => {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => markVisited(item)}
+                    onClick={() => { setRecording(person); setSheetOpen(true); }}
                     aria-label={`Mark ${person.name} as visited`}
                     className="flex-shrink-0 w-[104px] h-11 rounded-xl border border-gray-300 bg-white text-gray-800 text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-gray-50"
                   >
@@ -159,6 +155,10 @@ const VisitTodayCard: React.FC<VisitTodayCardProps> = ({ onOpenPerson }) => {
           );
         })}
       </ul>
+
+      {recording && (
+        <VisitSheet isOpen={sheetOpen} person={recording} quick onClose={() => setSheetOpen(false)} />
+      )}
     </section>
   );
 };

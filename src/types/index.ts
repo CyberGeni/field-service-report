@@ -29,6 +29,12 @@ export interface FieldServiceDay {
    * user whose week runs the other way can say so per day.
    */
   isPriority?: boolean;
+  /**
+   * How far past potentialHours the plan may push this day when the usual week cannot
+   * reach the target: 0 to 3. Left unset it follows the type - an hour for a cart
+   * shift, two for house to house. See getMaxExtraHours.
+   */
+  maxExtraHours?: number;
 }
 
 /**
@@ -43,6 +49,21 @@ export type FieldDayOverride =
   | { date: string; kind: 'off'; note?: string }
   | { date: string; kind: 'out'; type: 'h2h' | 'cart'; potentialHours: number; note?: string };
 
+/**
+ * The front-loaded plan for the running month, as it was last laid out.
+ *
+ * A front-loaded plan is kept rather than rebuilt on every render, so a day's hours
+ * stay put. It is rebuilt only when what it was built from changes (`fingerprint`)
+ * or the user falls behind it: logs less than `loggedAtSave` plus the hours planned
+ * for the days since gone by.
+ */
+export interface SavedMonthPlan {
+  month: string; // YYYY-MM
+  fingerprint: string;
+  loggedAtSave: number; // hours logged in the month when the plan was laid out
+  days: { date: string; hours: number }[];
+}
+
 export interface Settings {
   monthlyTarget: number;
   yearlyTarget: number;
@@ -50,6 +71,9 @@ export interface Settings {
   // One-off changes to the week, by date. Optional: copies cached before these
   // existed have none.
   dayOverrides?: FieldDayOverride[];
+  // Heavier field days early in the month, lighter at the end. Optional, as above.
+  frontLoad?: boolean;
+  monthPlan?: SavedMonthPlan | null;
   username: string;
   password: string;
 }
@@ -153,11 +177,14 @@ export interface FieldServicePlanDay {
   date: string;
   dayName: string;
   type: 'h2h' | 'cart';
-  // The time set aside for this weekday in settings - the day's ceiling
+  // The time usually set aside for this day in settings
   potentialHours: number;
+  // How far past potentialHours the day may be stretched when the month is short
+  maxExtraHours: number;
   // What the day has to deliver for the month to land on target
   plannedHours: number;
-  // The day is being asked for everything it has, so nothing can slip onto it
+  // The day is asked for at least its usual time, so nothing more can slip onto it
+  // short of stretching it
   isMaxed: boolean;
   isPriority: boolean;
   // Set for this date alone rather than one of the usual days
@@ -170,6 +197,9 @@ export interface FieldServicePlan {
   hoursNeeded: number;
   // Everything the remaining field days could give at their set available time
   totalCapacity: number;
+  // What is still missing even with every day stretched as far as it may go
   shortfallHours: number;
+  // Hours planned past the days' usual time, to reach the target
+  stretchedHours: number;
   onPaceToMeetTarget: boolean;
 }
