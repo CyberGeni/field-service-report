@@ -136,10 +136,14 @@ const applyOperation = async (userId: string, operation: PendingOperation): Prom
       // Settings share a queue with hours, and a queue stops at its first failure - so
       // a database that has not had the one-off days column added yet must not hold
       // every later record hostage. Save the rest; the days off stay on the device.
-      if ('day_overrides' in operation.row && /day_overrides/.test(`${error.message} ${error.details ?? ''}`)) {
-        console.warn('user_settings has no day_overrides column yet - saving settings without it');
+      // The same goes for the front-load switch and saved plan.
+      const optionalColumns = ['day_overrides', 'front_load', 'month_plan'];
+      const message = `${error.message} ${error.details ?? ''}`;
+      const missing = optionalColumns.filter(column => column in operation.row && message.includes(column));
+      if (missing.length > 0) {
+        console.warn(`user_settings is missing ${missing.join(', ')} - saving settings without them`);
         const rest = { ...operation.row };
-        delete rest.day_overrides;
+        optionalColumns.forEach(column => delete rest[column]);
         const { error: retryError } = await save(rest);
         if (retryError) throw retryError;
         return;

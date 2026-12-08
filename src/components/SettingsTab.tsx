@@ -813,6 +813,18 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
   };
 
   const todayString = getDateString(new Date());
+  const handleToggleFrontLoad = async (frontLoad: boolean) => {
+    const previous = localSettings;
+    const updatedSettings = { ...localSettings, frontLoad, monthPlan: null };
+    setLocalSettings(updatedSettings);
+    try {
+      await onUpdateSettings(updatedSettings);
+    } catch (error) {
+      console.error('Error saving front-load setting:', error);
+      setLocalSettings(previous);
+    }
+  };
+
   const upcomingOverrides = (localSettings.dayOverrides ?? []).filter(override => override.date >= todayString);
 
   const removeOverride = async (date: string) => {
@@ -1022,6 +1034,24 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
             <p className="font-medium">No field service days configured</p>
             <p className="text-sm">Add the days you go out, and how long you have on each, to get a plan for the month</p>
           </div>
+        )}
+        {/* How the month's hours spread over these days. Switching either way drops
+            the saved plan so the next one is laid out fresh. */}
+        {localSettings.fieldServiceDays.length > 0 && (
+          <label className="mt-4 flex items-start space-x-3 p-3 bg-gray-50 rounded-xl border border-gray-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(localSettings.frontLoad)}
+              onChange={(e) => handleToggleFrontLoad(e.target.checked)}
+              className="mt-0.5 w-4 h-4 text-purple-600 rounded focus:ring-2 focus:ring-purple-500"
+            />
+            <span>
+              <span className="block text-sm font-medium text-gray-700">Front-load my month</span>
+              <span className="block text-xs text-gray-500">
+                Heavier days early in the month, lighter ones at the end, so there's room to catch up.
+              </span>
+            </span>
+          </label>
         )}
       </div>
 

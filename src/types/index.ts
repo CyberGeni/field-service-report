@@ -43,6 +43,21 @@ export type FieldDayOverride =
   | { date: string; kind: 'off'; note?: string }
   | { date: string; kind: 'out'; type: 'h2h' | 'cart'; potentialHours: number; note?: string };
 
+/**
+ * The front-loaded plan for the running month, as it was last laid out.
+ *
+ * A front-loaded plan is kept rather than rebuilt on every render, so a day's hours
+ * stay put. It is rebuilt only when what it was built from changes (`fingerprint`)
+ * or the user falls behind it: logs less than `loggedAtSave` plus the hours planned
+ * for the days since gone by.
+ */
+export interface SavedMonthPlan {
+  month: string; // YYYY-MM
+  fingerprint: string;
+  loggedAtSave: number; // hours logged in the month when the plan was laid out
+  days: { date: string; hours: number }[];
+}
+
 export interface Settings {
   monthlyTarget: number;
   yearlyTarget: number;
@@ -50,6 +65,9 @@ export interface Settings {
   // One-off changes to the week, by date. Optional: copies cached before these
   // existed have none.
   dayOverrides?: FieldDayOverride[];
+  // Heavier field days early in the month, lighter at the end. Optional, as above.
+  frontLoad?: boolean;
+  monthPlan?: SavedMonthPlan | null;
   username: string;
   password: string;
 }

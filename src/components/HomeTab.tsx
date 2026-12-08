@@ -282,6 +282,12 @@ const HomeTab: React.FC<HomeTabProps> = ({ records, settings, profile, onOpenPer
             )}
           </p>
 
+          {settings.frontLoad && plan.onPaceToMeetTarget && plan.days.length > 1 && (
+            <p className="-mt-3 mb-4 text-xs text-gray-500">
+              Front-loaded: lighter days at the end leave room to catch up
+            </p>
+          )}
+
           {/* Full days on every remaining field day still would not reach the target,
               which is a settings problem the user can only fix ahead of time. */}
           {!plan.onPaceToMeetTarget && (
