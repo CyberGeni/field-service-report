@@ -1,13 +1,16 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Minus, Plus, X } from 'lucide-react';
-import { FieldDayOverride, Profile, ServiceRecord, Settings } from '../types';
+import { FieldDayOverride, PreachingActivity, Profile, ServiceRecord, Settings } from '../types';
 import { generateFieldServicePlan } from '../utils/calculations';
-import { formatHoursMinutesShort } from '../utils/dateUtils';
+import { formatHoursMinutesShort, formatHoursMinutesTight } from '../utils/dateUtils';
 import { getDayOverride, getFieldDayOn, getUsualFieldDay, withDayOverride } from '../utils/fieldDays';
 import { parseLocalDate } from '../utils/people';
 import { useToast } from './ui/toast';
-import BottomSheet from './ui/BottomSheet';
+import BottomSheet, { SheetBody, SheetFooter, SheetHeader } from './ui/BottomSheet';
 import Segmented from './ui/Segmented';
+import TimeStepper from './ui/Stepper';
+import TypeTiles from './ui/TypeTiles';
+import { fieldClass, labelClass } from './ui/Button';
+import { getActivityLabel, PREACHING_ACTIVITIES } from '../utils/activityTypes';
 
 interface DayPlanSheetProps {
   // The day being changed, YYYY-MM-DD; null keeps the sheet closed
@@ -21,7 +24,6 @@ interface DayPlanSheetProps {
 
 type Choice = 'out' | 'off';
 
-const typeLabel = (type: 'h2h' | 'cart') => (type === 'h2h' ? 'House to house' : 'Cart witnessing');
 
 /**
  * Change one date without touching the usual week: take a field day off, add a day
@@ -45,7 +47,7 @@ const DayPlanSheet: React.FC<DayPlanSheetProps> = ({ date, records, settings, pr
   const [openedFor, setOpenedFor] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice>('off');
   const [hours, setHours] = useState(2);
-  const [type, setType] = useState<'h2h' | 'cart'>('h2h');
+  const [type, setType] = useState<PreachingActivity>('h2h');
   const [note, setNote] = useState('');
 
   // Reset for each date while rendering rather than in an effect, so the sheet never
@@ -127,109 +129,75 @@ const DayPlanSheet: React.FC<DayPlanSheetProps> = ({ date, records, settings, pr
     ? [{ id: 'out', label: 'Going out' }, { id: 'off', label: 'Not going out' }]
     : [{ id: 'off', label: 'Not going out' }, { id: 'out', label: 'Going out' }];
   const toneClass = {
-    good: 'bg-green-50 border-green-200 text-green-800',
-    warn: 'bg-amber-50 border-amber-200 text-amber-800',
-    neutral: 'bg-gray-50 border-gray-200 text-gray-700'
+    good: 'bg-green-50 text-green-800',
+    warn: 'bg-amber-50 text-amber-800',
+    neutral: 'bg-page text-gray-700'
   };
 
   return (
     <BottomSheet open={date !== null} onClose={onClose} labelledBy="day-plan-title">
-        <div className="flex items-start justify-between pl-5 pr-3 pt-1">
-          <div>
-            <h2 id="day-plan-title" className="text-xl font-bold text-gray-800 font-libre-franklin">{dayLabel}</h2>
-            <p className="text-sm text-gray-600 mt-0.5">
-              {usual ? `Usually ${typeLabel(usual.type).toLowerCase()} · ${formatHoursMinutesShort(usual.potentialHours)}` : 'Not one of your usual field service days'}
-            </p>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 flex items-center justify-center rounded-xl text-gray-600 hover:bg-gray-100">
-            <X size={22} />
-          </button>
-        </div>
+      <SheetHeader
+        id="day-plan-title"
+        title={dayLabel}
+        detail={usual ? `Usually ${getActivityLabel(usual.type).toLowerCase()} · ${formatHoursMinutesTight(usual.potentialHours)}` : 'Not one of your usual field service days'}
+        onClose={onClose}
+      />
 
-        <div className="overflow-y-auto px-5 pt-4 pb-4 space-y-5">
-          <Segmented<Choice>
-            label="This day"
-            value={choice}
-            onChange={setChoice}
-            options={choices.map(option => ({ value: option.id, label: option.label }))}
-          />
+      <SheetBody className="pt-4 flex flex-col gap-7">
+        <Segmented<Choice>
+          label="This day"
+          value={choice}
+          onChange={setChoice}
+          options={choices.map(option => ({ value: option.id, label: option.label }))}
+        />
 
-          {choice === 'out' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span id="day-hours-label" className="text-sm font-semibold text-gray-800">Time you have</span>
-                <div className="flex items-center gap-2" role="group" aria-labelledby="day-hours-label">
-                  <button
-                    type="button"
-                    onClick={() => setHours(h => Math.max(0.5, h - 0.5))}
-                    aria-label="Half an hour less"
-                    className="w-11 h-11 rounded-xl border border-gray-300 flex items-center justify-center text-gray-700 hover:bg-gray-50"
-                  >
-                    <Minus size={18} />
-                  </button>
-                  <span className="w-20 text-center text-lg font-semibold text-gray-800 tabular-nums" aria-live="polite">
-                    {formatHoursMinutesShort(hours)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setHours(h => Math.min(12, h + 0.5))}
-                    aria-label="Half an hour more"
-                    className="w-11 h-11 rounded-xl border border-gray-300 flex items-center justify-center text-gray-700 hover:bg-gray-50"
-                  >
-                    <Plus size={18} />
-                  </button>
-                </div>
-              </div>
-              <div role="group" aria-label="Service type" className="grid grid-cols-2 gap-1.5">
-                {(['h2h', 'cart'] as const).map(option => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={type === option}
-                    onClick={() => setType(option)}
-                    className={`h-11 rounded-xl text-sm font-semibold border ${
-                      type === option ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-300 bg-white text-gray-700'
-                    }`}
-                  >
-                    {typeLabel(option)}
-                  </button>
-                ))}
-              </div>
+        {choice === 'out' && (
+          <>
+            <div className="flex flex-col gap-3">
+              <span className={labelClass}>Type of service</span>
+              <TypeTiles<PreachingActivity> label="Type of service" types={PREACHING_ACTIVITIES} value={type} onChange={setType} />
             </div>
-          )}
+            <div className="flex flex-col gap-3.5">
+              <span id="day-hours-label" className={labelClass}>Time you have</span>
+              <TimeStepper
+                value={Math.round(hours * 60)}
+                onChange={minutes => setHours(Math.max(15, minutes) / 60)}
+                max={16 * 60}
+                label="Time you have"
+                labelledBy="day-hours-label"
+              />
+            </div>
+          </>
+        )}
 
-          <div className="space-y-1.5">
-            <label htmlFor="day-note" className="block text-sm font-semibold text-gray-800">
-              {choice === 'off' ? 'Why (optional)' : 'Note (optional)'}
-            </label>
-            <input
-              id="day-note"
-              value={note}
-              onChange={e => setNote(e.target.value)}
-              placeholder={choice === 'off' ? 'e.g. Wedding, convention' : 'e.g. Making up for Saturday'}
-              className="w-full h-12 px-3.5 bg-gray-50 rounded-xl border border-gray-300 text-base text-gray-800 placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            />
-          </div>
+        <label className="flex flex-col gap-3">
+          <span className={labelClass}>
+            {choice === 'off' ? 'Why' : 'Note'} <span className="font-normal text-gray-600">(optional)</span>
+          </span>
+          <input
+            id="day-note"
+            value={note}
+            onChange={e => setNote(e.target.value)}
+            placeholder={choice === 'off' ? 'e.g. Wedding, convention' : 'e.g. Making up for Saturday'}
+            className={fieldClass(false, 'border-gray-200')}
+          />
+        </label>
 
-          {effect && (
-            <p className={`p-3 rounded-xl border text-sm ${toneClass[effect.tone]}`} aria-live="polite">{effect.text}</p>
-          )}
-        </div>
+        {effect && (
+          <p className={`p-3.5 rounded-control text-sm leading-snug ${toneClass[effect.tone]}`} aria-live="polite">{effect.text}</p>
+        )}
+      </SheetBody>
 
-        <div className="px-5 pt-3 pb-6 border-t border-gray-100 space-y-2">
-          <button
-            type="button"
-            onClick={() => save(draft)}
-            className="w-full h-[54px] rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-[17px] font-semibold"
-          >
-            {choice === 'off' ? 'Save day off' : 'Save'}
+      <SheetFooter className="flex flex-col gap-2">
+        <button type="button" onClick={() => save(draft)} className="w-full h-[52px] rounded-control bg-blue-600 hover:bg-blue-700 text-white text-base font-semibold">
+          {choice === 'off' ? 'Save day off' : 'Save'}
+        </button>
+        {existing && (
+          <button type="button" onClick={() => save(null)} className="w-full h-11 rounded-control text-[15px] font-semibold text-blue-700 hover:bg-blue-50">
+            Back to my usual week
           </button>
-          {existing && (
-            <button type="button" onClick={() => save(null)} className="w-full h-11 rounded-xl text-[15px] font-semibold text-gray-700 hover:bg-gray-100">
-              Back to my usual week
-            </button>
-          )}
-        </div>
+        )}
+      </SheetFooter>
     </BottomSheet>
   );
 };

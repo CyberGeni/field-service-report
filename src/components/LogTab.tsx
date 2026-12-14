@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronRight, Plus } from 'lucide-react';
-import { ServiceRecord, Settings, TimerState, Profile } from '../types';
+import { ChevronRight, UserPlus } from 'lucide-react';
+import { PreachingActivity, ServiceRecord, Settings, TimerState, Profile } from '../types';
 import { generateFieldServicePlan } from '../utils/calculations';
 import { getCurrentMonth, getDateString } from '../utils/dateUtils';
 import { getAvailableActivities } from '../utils/activityTypes';
@@ -23,8 +23,8 @@ interface LogTabProps {
   timerState: TimerState;
   onStartTimer: () => void;
   onPauseTimer: () => void;
-  onStopTimer: () => { totalTime: number; serviceType: 'h2h' | 'cart' };
-  onSetServiceType: (type: 'h2h' | 'cart') => void;
+  onStopTimer: () => { totalTime: number; serviceType: PreachingActivity };
+  onSetServiceType: (type: PreachingActivity) => void;
   onOpenPerson?: (personId: string) => void;
   onOpenPeople?: () => void;
 }
@@ -127,19 +127,19 @@ const LogTab: React.FC<LogTabProps> = ({
   };
 
   return (
-    <div className="space-y-4 -mx-2">
-      <div className="px-1 pt-1 space-y-1.5">
-        <p className="text-sm font-medium text-gray-600">
+    <div className="flex flex-col gap-6">
+      <div className="px-1 pt-4 flex flex-col gap-1.5">
+        <p className="text-sm font-semibold text-gray-600">
           {now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
         </p>
-        <h1 className="text-[28px] font-bold text-gray-800 font-libre-franklin tracking-tight">{heading}</h1>
+        <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.02em] text-ink">{heading}</h1>
         {isDayOff && !running && !paused && (
           <p className="text-sm text-gray-600">
             You marked today off{dayOff?.note ? ` (${dayOff.note})` : ''}. Its hours are spread over your other days.
           </p>
         )}
         {missedDay && !running && (
-          <p className="text-sm font-medium text-amber-700">
+          <p className="text-sm font-semibold text-amber-800">
             Nothing logged for {missedDay.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })} yet
           </p>
         )}
@@ -158,26 +158,26 @@ const LogTab: React.FC<LogTabProps> = ({
       <button
         type="button"
         onClick={() => setAddingPerson(true)}
-        className="w-full flex items-center gap-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-[20px] px-[18px] py-4 text-left"
+        className="w-full min-h-[56px] flex items-center gap-3 bg-white border border-hair shadow-card hover:bg-gray-50 rounded-2xl pl-3 pr-3.5 py-2.5 text-left"
       >
-        <span className="w-11 h-11 rounded-[14px] bg-white/20 flex items-center justify-center flex-shrink-0">
-          <Plus size={22} strokeWidth={2.2} aria-hidden="true" />
+        <span className="w-9 h-9 rounded-chip bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+          <UserPlus size={20} aria-hidden="true" />
         </span>
-        <span className="flex-1 flex flex-col gap-0.5">
-          <span className="text-[17px] font-semibold">Add a return visit</span>
-          <span className="text-sm text-blue-100">Someone you just spoke with</span>
+        <span className="flex-1 min-w-0 flex flex-col gap-px">
+          <span className="text-base font-semibold text-ink">Add a return visit</span>
+          <span className="text-[13px] text-gray-600">Someone you just spoke with</span>
         </span>
-        <ChevronRight size={20} aria-hidden="true" />
+        <ChevronRight size={18} className="text-gray-400" aria-hidden="true" />
       </button>
 
       <VisitTodayCard onOpenPerson={onOpenPerson} />
 
       {metToday.length > 0 && (
-        <section aria-labelledby="met-today-title" className="bg-white rounded-[20px] px-4 py-[18px] shadow-sm">
-          <div className="flex items-baseline justify-between mb-1.5">
-            <h2 id="met-today-title" className="text-lg font-semibold text-gray-800 font-libre-franklin">Met today</h2>
+        <section aria-labelledby="met-today-title" className="bg-white border border-hair rounded-card shadow-card px-5 pt-6 pb-3">
+          <div className="flex items-baseline justify-between px-1 pb-1.5">
+            <h2 id="met-today-title" className="font-display text-lg font-semibold text-ink">Met today</h2>
             {onOpenPeople && (
-              <button type="button" onClick={onOpenPeople} className="h-9 text-sm font-semibold text-blue-700">
+              <button type="button" onClick={onOpenPeople} className="h-11 text-sm font-semibold text-blue-700">
                 All people
               </button>
             )}
@@ -188,11 +188,11 @@ const LogTab: React.FC<LogTabProps> = ({
                 <button
                   type="button"
                   onClick={onOpenPerson ? () => onOpenPerson(person.id) : undefined}
-                  className="w-full flex items-center gap-3 py-2.5 text-left"
+                  className="w-full flex items-center gap-3.5 px-1 py-4 text-left"
                 >
                   <PersonAvatar status={person.status} />
                   <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-                    <span className="text-[15px] font-semibold text-gray-800 truncate">{person.name}</span>
+                    <span className="text-base font-semibold text-ink truncate">{person.name}</span>
                     <span className="text-sm text-gray-600 truncate">{metSummary(person)}</span>
                   </span>
                   <span className="text-[13px] text-gray-600 tabular-nums">{addedAt(person)}</span>
@@ -203,7 +203,7 @@ const LogTab: React.FC<LogTabProps> = ({
         </section>
       )}
 
-      <CreditSheet isOpen={creditOpen} onClose={() => setCreditOpen(false)} profile={profile} onSaveRecord={onSaveRecord} />
+      <CreditSheet isOpen={creditOpen} onClose={() => setCreditOpen(false)} profile={profile} onSaveRecord={onSaveRecord} monthlyTarget={settings.monthlyTarget} />
       <PersonSheet isOpen={addingPerson} defaultStatus="return_visit" onClose={() => setAddingPerson(false)} />
     </div>
   );

@@ -6,7 +6,10 @@
  * do that work. Both are logged as service records so they count toward the month
  * without a second ledger to keep in step.
  */
-export type ServiceActivity = 'h2h' | 'cart' | 'volunteer' | 'school';
+export type ServiceActivity = 'h2h' | 'cart' | 'phone' | 'volunteer' | 'school';
+
+/** The kinds of field service a day can be spent in: door to door, at a cart, or by phone */
+export type PreachingActivity = 'h2h' | 'cart' | 'phone';
 
 export interface ServiceRecord {
   id: string;
@@ -20,7 +23,7 @@ export interface ServiceRecord {
 
 export interface FieldServiceDay {
   day: number; // 0-6 (Sunday-Saturday)
-  type: 'h2h' | 'cart';
+  type: PreachingActivity;
   potentialHours: number;
   label: string;
   /**
@@ -47,7 +50,7 @@ export interface FieldServiceDay {
  */
 export type FieldDayOverride =
   | { date: string; kind: 'off'; note?: string }
-  | { date: string; kind: 'out'; type: 'h2h' | 'cart'; potentialHours: number; note?: string };
+  | { date: string; kind: 'out'; type: PreachingActivity; potentialHours: number; note?: string };
 
 /**
  * The front-loaded plan for the running month, as it was last laid out.
@@ -144,7 +147,7 @@ export interface TimerState {
   startTime: number | null;
   pausedTime: number;
   totalTime: number;
-  serviceType: 'h2h' | 'cart';
+  serviceType: PreachingActivity;
 }
 
 export interface MonthlyStats {
@@ -176,7 +179,7 @@ export interface YearlyStats {
 export interface FieldServicePlanDay {
   date: string;
   dayName: string;
-  type: 'h2h' | 'cart';
+  type: PreachingActivity;
   // The time usually set aside for this day in settings
   potentialHours: number;
   // How far past potentialHours the day may be stretched when the month is short

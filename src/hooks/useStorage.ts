@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { ServiceRecord, ServiceActivity, Settings, FieldServiceDay, FieldDayOverride, SavedMonthPlan } from '../types';
+import { ServiceRecord, ServiceActivity, Settings, FieldDayOverride, SavedMonthPlan } from '../types';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './useAuth';
 import { useToast } from '../components/ui/toast';
@@ -7,6 +7,7 @@ import { useOnlineStatus } from './useOnlineStatus';
 import { readCache, writeCache } from '../utils/offlineCache';
 import { countPendingChanges, enqueueOperation, flushOutbox, readOutbox, subscribeOutbox } from '../utils/offlineSync';
 import { getErrorMessage } from '../utils/errors';
+import { getActivityLabel, toPreachingActivity } from '../utils/activityTypes';
 
 const RECORDS_CACHE = 'records';
 const SETTINGS_CACHE = 'settings';
@@ -63,7 +64,7 @@ const parseDayOverrides = (value: unknown): FieldDayOverride[] => {
     if (entry.kind === 'off') return [{ date: entry.date, kind: 'off', note }];
     const hours = Number(entry.potentialHours);
     if (entry.kind === 'out' && hours > 0) {
-      return [{ date: entry.date, kind: 'out', type: entry.type === 'cart' ? 'cart' : 'h2h', potentialHours: hours, note }];
+      return [{ date: entry.date, kind: 'out', type: toPreachingActivity(entry.type), potentialHours: hours, note }];
     }
     return [];
   });
@@ -177,9 +178,9 @@ export const useStorage = () => {
       try {
         fieldServiceDays = settingsData.field_service_days_config.map((fsd: FieldServiceDayRow) => ({
           day: fsd.day,
-          type: fsd.type === 'h2h_rv' ? 'h2h' : fsd.type as FieldServiceDay['type'], // Convert old format
+          type: toPreachingActivity(fsd.type), // The legacy 'h2h_rv' reads as field service
           potentialHours: fsd.potentialHours || fsd.potential_hours || 2, // Handle different naming
-          label: fsd.label || `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][fsd.day]} - ${fsd.type === 'h2h' ? 'House to House/Return Visits' : 'Cart Witnessing'}`,
+          label: fsd.label || `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][fsd.day]} - ${getActivityLabel(toPreachingActivity(fsd.type))}`,
           // Left undefined on a day saved before priority existed, which the planner
           // reads as "follow the type" rather than as "not a priority"
           isPriority: fsd.isPriority,

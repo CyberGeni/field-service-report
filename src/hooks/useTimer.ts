@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { TimerState } from '../types';
+import { toPreachingActivity } from '../utils/activityTypes';
 
 const TIMER_STORAGE_KEY = 'fieldService_timer';
 
@@ -25,7 +26,7 @@ export const useTimer = () => {
         const parsed = JSON.parse(savedTimer);
         // State saved before serviceType existed has no type to restore
         const serviceType: TimerState['serviceType'] =
-          parsed.serviceType === 'cart' ? 'cart' : DEFAULT_SERVICE_TYPE;
+          toPreachingActivity(parsed.serviceType);
         // If timer was running, calculate current total time
         if (parsed.isRunning && !parsed.isPaused && parsed.startTime) {
           const now = Date.now();

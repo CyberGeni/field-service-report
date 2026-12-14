@@ -1,20 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Building2, Camera, UserRound, X } from 'lucide-react';
+import { BookOpen, Building2, Camera, UserRound, X } from 'lucide-react';
 import { PersonStatus } from '../../types';
 import { usePhotoUrl } from '../../hooks/usePhotoUrl';
 
 /**
- * A small contact icon: enough to say "this is a person" at a glance without the
- * room an initials circle takes. Its colour carries what they are - purple for a
- * study, blue for a return visit - so no separate tag is needed.
+ * A round contact badge. Its colour and icon carry what someone is - a purple book
+ * for a Bible study, a blue person for a return visit - so no separate tag is needed.
  */
-export const PersonAvatar: React.FC<{ status: PersonStatus; size?: 'md' | 'lg' }> = ({ status, size = 'md' }) => (
-  <UserRound
-    size={size === 'lg' ? 28 : 20}
-    aria-hidden="true"
-    className={`flex-shrink-0 ${status === 'study' ? 'text-purple-700' : 'text-blue-600'}`}
-  />
-);
+export const PersonAvatar: React.FC<{ status: PersonStatus; size?: 'md' | 'lg' }> = ({ status, size = 'md' }) => {
+  const Icon = status === 'study' ? BookOpen : UserRound;
+  return (
+    <span
+      aria-hidden="true"
+      className={`shrink-0 rounded-full flex items-center justify-center ${size === 'lg' ? 'w-14 h-14' : 'w-10 h-10'} ${
+        status === 'study' ? 'bg-purple-100 text-purple-700' : 'bg-blue-50 text-blue-600'
+      }`}
+    >
+      <Icon size={size === 'lg' ? 26 : 20} />
+    </span>
+  );
+};
 
 /** A photo of where someone lives, or a quiet placeholder until it is on the phone. */
 export const PersonPhoto: React.FC<{ path: string; className?: string }> = ({ path, className = '' }) => {
@@ -90,7 +95,7 @@ export const PhotoField: React.FC<PhotoFieldProps> = ({ path, pending, onPick, o
           </button>
         </div>
       ) : hasPhoto ? (
-        <div className="flex items-center gap-3 p-2 border border-gray-200 rounded-xl">
+        <div className="flex items-center gap-3 p-2 border border-gray-200 rounded-control">
           {pendingUrl ? (
             <img src={pendingUrl} alt="Photo of the building" className="w-[72px] h-14 rounded-lg object-cover flex-shrink-0" />
           ) : (
@@ -117,7 +122,7 @@ export const PhotoField: React.FC<PhotoFieldProps> = ({ path, pending, onPick, o
         <button
           type="button"
           onClick={() => input.current?.click()}
-          className="w-full h-12 border border-dashed border-gray-400 rounded-xl bg-white text-gray-700 text-[15px] font-semibold flex items-center justify-center gap-2 hover:bg-gray-50"
+          className="w-full h-[52px] border border-dashed border-gray-400 rounded-control bg-white text-gray-700 text-[15px] font-semibold flex items-center justify-center gap-2 hover:bg-gray-50"
         >
           <Camera size={20} aria-hidden="true" />
           Add a photo of the building

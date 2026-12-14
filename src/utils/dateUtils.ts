@@ -78,7 +78,7 @@ export const MAX_EXTRA_HOURS_LIMIT = 3;
 /**
  * How many hours past its usual time a day may be pushed when the month falls short.
  * Cart shifts are often fixed around work, so they default to an hour; house to house
- * is more flexible and defaults to two. The user can set either, per day.
+ * and telephone witnessing are more flexible and default to two. The user can set either, per day.
  */
 export const getDefaultMaxExtraHours = (type: FieldServiceDay['type']): number => (type === 'cart' ? 1 : 2);
 
