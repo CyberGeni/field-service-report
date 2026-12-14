@@ -49,7 +49,7 @@ const MonthList: React.FC<MonthListProps> = ({ data, selectedMonth, onSelectMont
               type="button"
               onClick={() => onSelectMonth(point.month)}
               aria-current={selected ? 'true' : undefined}
-              aria-label={`${name} ${year}: ${formatHoursMinutesShort(point.hours)}, ${point.studies} Bible ${point.studies === 1 ? 'study' : 'studies'}${chip ? `, ${CHIP[chip].text.toLowerCase()}` : ''}`}
+              aria-label={`${name}: ${formatHoursMinutesShort(point.hours)}, ${point.studies} Bible ${point.studies === 1 ? 'study' : 'studies'}${chip ? `, ${CHIP[chip].text.toLowerCase()}` : ''}`}
               className={`w-full min-h-[64px] pl-5 pr-4 py-3 flex items-center gap-3.5 text-left active:!scale-100 ${selected ? 'bg-blue-50/60' : 'hover:bg-gray-50'}`}
             >
               <span className="w-11 shrink-0 flex flex-col">
