@@ -71,12 +71,9 @@ export const describeAccuracy = (accuracy?: number): string | null => {
 };
 
 /**
- * A link that opens the phone's own maps app with directions to the pin: Apple Maps
- * on an iPhone or iPad, Google Maps (app or site) everywhere else.
+ * A link with directions to the pin in Google Maps, on every phone. It is what people
+ * here use, iPhone owners included; on an iPhone with the Google Maps app the link
+ * opens the app, and without it Google Maps opens in the browser.
  */
-export const directionsUrl = ({ lat, lng }: Pick<PersonLocation, 'lat' | 'lng'>): string => {
-  const apple = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
-  return apple
-    ? `https://maps.apple.com/?daddr=${lat},${lng}&dirflg=w`
-    : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-};
+export const directionsUrl = ({ lat, lng }: Pick<PersonLocation, 'lat' | 'lng'>): string =>
+  `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
