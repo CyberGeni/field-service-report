@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { ServiceRecord, Settings, Profile, FieldServicePlanDay } from '../types';
 import { getActivityLabel, getActivityMeta, getAvailableActivities } from '../utils/activityTypes';
 import { calculateMonthlyStats, generateFieldServicePlan } from '../utils/calculations';
-import { formatHoursMinutesTight, getDateString, getDaysInMonth, getFirstDayOfMonth } from '../utils/dateUtils';
+import { formatHoursMinutesTight, formatPlannedHours, getDateString, getDaysInMonth, getFirstDayOfMonth } from '../utils/dateUtils';
 import { getDayOverride, getFieldDayOn, getUsualFieldDay } from '../utils/fieldDays';
 import { parseLocalDate } from '../utils/people';
 import { dur, ease } from '../lib/motion';
@@ -26,17 +26,6 @@ interface CalendarTabProps {
 const WEEKDAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const PLANNED_RING = '#60a5fa';
 
-/**
- * A planned day's time for a tile, in 15-minute slots.
- *
- * Rounded up, never to nearest: a plan asking for 7 minutes would otherwise read
- * "0m", and rounding each day down would leave the month short of its target. The
- * hundredth of a minute keeps float noise (2.0000001h) from spilling into an extra slot.
- */
-const formatEstimate = (hours: number): string => {
-  const totalMins = Math.max(15, Math.ceil((hours * 60 - 0.01) / 15) * 15);
-  return formatHoursMinutesTight(totalMins / 60);
-};
 
 /** Why a planned day asks for what it does, in a few words */
 const planReason = (day: FieldServicePlanDay): string => {
@@ -159,7 +148,7 @@ const CalendarTab: React.FC<CalendarTabProps> = ({ records, settings, profile, o
       background = '#2563eb';
       numberColour = '#ffffff';
       numberWeight = 700;
-      sub = planned ? formatEstimate(planned.plannedHours) : '';
+      sub = planned ? formatPlannedHours(planned.plannedHours) : '';
       subColour = '#ffffff';
       ring = '#2563eb';
     } else if (planned) {
@@ -167,7 +156,7 @@ const CalendarTab: React.FC<CalendarTabProps> = ({ records, settings, profile, o
       border = `1.5px dashed ${PLANNED_RING}`;
       numberColour = '#1d4ed8';
       numberWeight = 700;
-      sub = formatEstimate(planned.plannedHours);
+      sub = formatPlannedHours(planned.plannedHours);
       subColour = '#1d4ed8';
       ring = PLANNED_RING;
     } else if (isOff) {
@@ -247,7 +236,7 @@ const CalendarTab: React.FC<CalendarTabProps> = ({ records, settings, profile, o
       return {
         title,
         sub: planReason(planned),
-        rows: [{ colour: '#2563eb', ring: true, text: `Planned · ${getActivityLabel(planned.type).toLowerCase()}`, value: formatEstimate(planned.plannedHours) }],
+        rows: [{ colour: '#2563eb', ring: true, text: `Planned · ${getActivityLabel(planned.type).toLowerCase()}`, value: formatPlannedHours(planned.plannedHours) }],
         secondary: plan('Can’t go'),
         primary: isToday ? logTime : undefined
       };

@@ -39,6 +39,17 @@ export const formatHoursMinutesShort = (totalHours: number): string => {
   return `${hours}h ${minutes}min`;
 };
 
+/**
+ * A planned day's time, in 15-minute slots, e.g. "4h 15m".
+ *
+ * Rounded up, never to nearest: a plan asking for 7 minutes would otherwise read
+ * "0m", and rounding each day down would leave the month short of its target. The
+ * hundredth of a minute keeps float noise (2.0000001h) from spilling into an extra slot.
+ */
+export const roundPlannedHours = (hours: number): number => Math.max(15, Math.ceil((hours * 60 - 0.01) / 15) * 15) / 60;
+
+export const formatPlannedHours = (hours: number): string => formatHoursMinutesTight(roundPlannedHours(hours));
+
 /** "38h 30m" - for big figures and small tiles, where "min" would push it onto a second line. */
 export const formatHoursMinutesTight = (totalHours: number): string => {
   const { hours, minutes } = splitHoursMinutes(totalHours);

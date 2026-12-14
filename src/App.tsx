@@ -207,6 +207,25 @@ function App() {
     return result;
   };
 
+  const homeTab = (
+    <HomeTab
+      records={records}
+      settings={settings}
+      profile={profile}
+      timerState={timerState}
+      onOpenPerson={openPerson}
+      onUpdateSettings={updateSettings}
+      onOpenSettings={() => setActiveTab('settings')}
+      onOpenCalendar={() => setActiveTab('calendar')}
+      onOpenLog={() => setActiveTab('log')}
+      onStartToday={type => {
+        setServiceType(type);
+        startTimer();
+        setActiveTab('log');
+      }}
+    />
+  );
+
   const renderActiveTab = () => {
     switch (activeTab) {
       case 'log':
@@ -226,7 +245,7 @@ function App() {
           />
         );
       case 'home':
-        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} onOpenSettings={() => setActiveTab('settings')} />;
+        return homeTab;
       case 'calendar':
         return <CalendarTab records={records} settings={settings} profile={profile} onSaveRecord={saveRecord} onDeleteRecord={deleteRecord} onUpdateSettings={updateSettings} />;
       case 'stats':
@@ -245,7 +264,7 @@ function App() {
           />
         );
       default:
-        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} onOpenSettings={() => setActiveTab('settings')} />;
+        return homeTab;
     }
   };
 
