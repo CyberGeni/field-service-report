@@ -64,10 +64,13 @@ const StepBox: React.FC<BoxProps> = ({ display, unit, stepName, onStep, canDown,
             setText(editValue);
             setEditing(true);
           }}
-          className="flex-1 min-w-0 h-11 flex items-baseline justify-center gap-0.5 text-[22px] font-bold text-ink tabular-nums active:!scale-100"
+          className="flex-1 min-w-0 h-11 flex items-center justify-center text-[22px] font-bold text-ink tabular-nums active:!scale-100"
         >
-          {display}
-          <span className="text-sm font-semibold text-gray-600">{unit}</span>
+          {/* Centred in the box as a pair; the number and its unit share a baseline */}
+          <span className="flex items-baseline gap-0.5 leading-7">
+            {display}
+            <span className="text-sm font-semibold text-gray-600">{unit}</span>
+          </span>
         </button>
       )}
       <button type="button" aria-label={`One ${stepName} more`} disabled={!canUp} onClick={() => onStep(1)} className={stepButton}>
