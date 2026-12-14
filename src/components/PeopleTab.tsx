@@ -174,7 +174,7 @@ const PersonDetails: React.FC<PersonDetailsProps> = ({ person, onBack, onEdit, o
   const lastVisitNote = theirVisits[0];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between -mx-2 pt-1">
         <button onClick={onBack} aria-label="Back to people" className="w-11 h-11 flex items-center justify-center rounded-full text-gray-700 hover:bg-gray-200">
           <ArrowLeft size={22} />

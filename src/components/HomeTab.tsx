@@ -145,7 +145,7 @@ const HomeTab: React.FC<HomeTabProps> = ({
   const yearPace = serviceYearElapsed();
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <PageHeader
         eyebrow={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
         title={`${greeting()}, ${displayName}`}

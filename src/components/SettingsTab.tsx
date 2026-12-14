@@ -448,7 +448,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ settings, profile, onUpdateSe
   const sortedDays = [...days].sort((a, b) => WEEK_ORDER.indexOf(a.day) - WEEK_ORDER.indexOf(b.day));
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       <PageHeader title="Settings" />
 
       {/* Profile: the whole card is the edit button */}
@@ -512,7 +512,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ settings, profile, onUpdateSe
       </button>
 
       {/* Field service days */}
-      <section aria-labelledby="days-title" className="flex flex-col gap-3">
+      <section aria-labelledby="days-title" className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between pl-2">
           <h2 id="days-title" className={sectionTitle}>Field service days</h2>
           {days.length < 7 && (
@@ -567,7 +567,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ settings, profile, onUpdateSe
       </section>
 
       {/* One-off changes, set from the Calendar */}
-      <section aria-labelledby="off-title" className="flex flex-col gap-3">
+      <section aria-labelledby="off-title" className="flex flex-col gap-2.5">
         <h2 id="off-title" className={sectionTitle}>Days off and extra days</h2>
         {upcoming.length > 0 && (
           <ul className={listClass}>

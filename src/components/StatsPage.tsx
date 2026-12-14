@@ -103,7 +103,7 @@ const StatsPage: React.FC<StatsPageProps> = ({ records, settings, profile, userI
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <PageHeader eyebrow="Stats" title="Your report" />
 
       {error && (

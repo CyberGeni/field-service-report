@@ -199,7 +199,7 @@ const NotifySettings: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           : null;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-2 -ml-1 pt-1">
         <button onClick={onBack} className="self-start h-11 pr-3 flex items-center gap-0.5 text-blue-700 text-base font-semibold">
           <ChevronLeft size={22} aria-hidden="true" />
@@ -223,7 +223,7 @@ const NotifySettings: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       </div>
 
       {GROUPS.map(group => (
-        <section key={group.title} className="flex flex-col gap-3">
+        <section key={group.title} className="flex flex-col gap-2.5">
           <h2 className="px-2 text-[13px] font-bold uppercase tracking-[0.04em] text-gray-600">{group.title}</h2>
           <div className="bg-white border border-hair rounded-list overflow-hidden divide-y divide-gray-100">
             {group.rows.map(row => (
@@ -251,7 +251,7 @@ const NotifySettings: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         </section>
       ))}
 
-      <section className="flex flex-col gap-3">
+      <section className="flex flex-col gap-2.5">
         <h2 className="px-2 text-[13px] font-bold uppercase tracking-[0.04em] text-gray-600">Quiet hours</h2>
         <button
           onClick={() => setQuietOpen(true)}
