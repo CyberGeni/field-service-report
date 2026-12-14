@@ -34,7 +34,7 @@ const Dialog: React.FC<DialogProps> = ({ open, onClose, labelledBy, role = 'dial
       {open && (
         <motion.div key="dialog" className="fixed inset-0 z-50 flex items-center justify-center p-4" exit={{ opacity: 1 }}>
           <motion.div
-            className="absolute inset-0 bg-black/50"
+            className="absolute inset-0 bg-gray-900/40"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: dur.base, ease } }}
             exit={{ opacity: 0, transition: { duration: dur.fast, ease } }}
@@ -45,7 +45,7 @@ const Dialog: React.FC<DialogProps> = ({ open, onClose, labelledBy, role = 'dial
             role={role}
             aria-modal="true"
             aria-labelledby={labelledBy}
-            className={`relative bg-white rounded-2xl w-full shadow-2xl ${className}`}
+            className={`relative bg-white rounded-card w-full shadow-2xl ${className}`}
             initial={{ opacity: 0, scale: 0.96, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0, transition: softSpring }}
             exit={{ opacity: 0, scale: 0.97, transition: { duration: dur.fast, ease } }}

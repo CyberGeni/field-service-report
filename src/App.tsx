@@ -116,10 +116,10 @@ function App() {
   // Show loading screen while checking auth or loading data
   if (authLoading || (user && (profileLoading || storageLoading))) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-white to-gray-100 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading...</p>
+      <div className="min-h-[100dvh] bg-page flex items-center justify-center">
+        <div className="text-center" role="status">
+          <div className="w-10 h-10 border-[3px] border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" aria-hidden="true"></div>
+          <p className="text-gray-600">Loading…</p>
         </div>
       </div>
     );
@@ -250,10 +250,10 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-white to-gray-100 pb-20">
+    <div className="min-h-[100dvh] bg-page pb-[calc(env(safe-area-inset-bottom)+104px)]">
       <div className="max-w-md mx-auto">
         {/* Main Content */}
-        <main className="p-6 pt-8">
+        <main className="px-5 pt-[max(20px,env(safe-area-inset-top))]">
           <SyncStatusBanner online={online} syncing={syncing} pendingChanges={pendingChanges} />
 
           {/* Keyed by tab so switching away from a broken screen clears the error */}
