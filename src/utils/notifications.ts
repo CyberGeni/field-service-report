@@ -13,6 +13,10 @@ export interface NotifyPrefs {
   studies: boolean;
   behind: boolean;
   report: boolean;
+  // "HH:MM", local time: when the field day reminder (and the morning visits list) comes
+  fieldDayTime: string;
+  // How long the timer runs before the "still running" reminder, in whole hours
+  timerHours: number;
   // "HH:MM", local time; nothing is sent between the two
   quietStart: string;
   quietEnd: string;
@@ -26,6 +30,8 @@ export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = {
   studies: true,
   behind: false,
   report: true,
+  fieldDayTime: '08:00',
+  timerHours: 6,
   quietStart: '21:00',
   quietEnd: '07:00'
 };

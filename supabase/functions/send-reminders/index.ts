@@ -3,10 +3,11 @@
 // reminders on, what is due in that phone's own time zone and sends it once.
 //
 // What is sent, matching the Notifications page in the app:
-//   fieldDay  8–11 am on a field day: the day's plan, plus anyone due a visit
-//   visits    8–11 am: return visits due today (folded into the field day one)
+//   fieldDay  at the phone's chosen time (8 am unless changed), for three hours: the
+//             day's plan, plus anyone due a visit
+//   visits    at the same time: return visits due today (folded into the field day one)
 //   studies   the hour before a Bible study's usual time, or the morning list if no time
-//   timer     a timer left running for six hours
+//   timer     a timer left running for the phone's chosen hours (six unless changed)
 //   behind    Sunday 6–9 pm, only when the month is behind schedule
 //   report    9 am–noon on the 1st to the 7th, until last month's report is sent
 // Nothing is sent in the phone's quiet hours; a reminder held back by them goes out on a
@@ -25,6 +26,8 @@ interface Prefs {
   studies?: boolean;
   behind?: boolean;
   report?: boolean;
+  fieldDayTime?: string;
+  timerHours?: number;
   quietStart?: string;
   quietEnd?: string;
 }
@@ -83,6 +86,8 @@ const DEFAULTS: Required<Prefs> = {
   studies: true,
   behind: false,
   report: true,
+  fieldDayTime: '08:00',
+  timerHours: 6,
   quietStart: '21:00',
   quietEnd: '07:00'
 };
@@ -225,8 +230,9 @@ const remindersFor = (sub: Subscription, prefs: Required<Prefs>, data: UserData,
   const out: Pending[] = [];
   const thisMonth = monthKey(local.year, local.month);
 
-  // Morning: the field day and who is due
-  if (local.minutes >= 8 * 60 && local.minutes < 11 * 60) {
+  // The day's reminder, at the time the phone chose: the field day and who is due
+  const morning = clock(prefs.fieldDayTime, DEFAULTS.fieldDayTime);
+  if (local.minutes >= morning && local.minutes < morning + 3 * 60) {
     const override = data.overrides.find(o => o.date === local.date);
     const usual = data.fieldDays.find(d => d.day === local.weekday);
     const fieldDay =
@@ -303,7 +309,8 @@ const remindersFor = (sub: Subscription, prefs: Required<Prefs>, data: UserData,
   if (prefs.timer && sub.timer_started_at) {
     const started = new Date(sub.timer_started_at).getTime();
     const running = now.getTime() - started;
-    if (running >= 6 * 3600_000 && running < 24 * 3600_000) {
+    const after = Math.min(24, Math.max(1, Math.round(Number(prefs.timerHours) || DEFAULTS.timerHours)));
+    if (running >= after * 3600_000 && running < 24 * 3600_000) {
       out.push({
         kind: 'timer',
         period: sub.timer_started_at,
