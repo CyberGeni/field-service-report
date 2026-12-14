@@ -100,6 +100,15 @@ export interface Profile {
  */
 export type PersonStatus = 'return_visit' | 'study';
 
+export interface PersonLocation {
+  lat: number;
+  lng: number;
+  // How far off the phone said it might be, in metres
+  accuracy?: number;
+  // YYYY-MM-DD
+  pinned_at: string;
+}
+
 /** Someone the publisher calls back on - a return visit or a Bible study. */
 export interface Student {
   id: string;
@@ -121,6 +130,9 @@ export interface Student {
   next_visit_date?: string;
   // A photo of where they live, as a path in the people-photos bucket
   photo_path?: string;
+  // A pin dropped at their door. null once a pin has been removed, so the removal
+  // is saved; undefined when there has never been one.
+  location?: PersonLocation | null;
   created_at: string;
   updated_at: string;
 }
