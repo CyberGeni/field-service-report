@@ -17,7 +17,7 @@ import SignUpForm from './components/auth/SignUpForm';
 import ForgotPasswordForm from './components/auth/ForgotPasswordForm';
 import ProfileSetup from './components/ProfileSetup';
 import NotifyAsk from './components/notify/NotifyAsk';
-import { hasBeenAsked } from './utils/notifications';
+import { ensurePushSubscription, hasBeenAsked } from './utils/notifications';
 import { useStorage } from './hooks/useStorage';
 import { getPendingReportMonth, useReportSubmissions } from './hooks/useReportSubmissions';
 import { useTimer } from './hooks/useTimer';
@@ -64,6 +64,48 @@ function App() {
     const timer = window.setTimeout(() => setNotifyAskOpen(true), 1200);
     return () => window.clearTimeout(timer);
   }, [user, profile]);
+
+  // A phone with reminders on stays subscribed, with its settings and time zone up to date
+  useEffect(() => {
+    if (user) void ensurePushSubscription();
+  }, [user]);
+
+  // A tapped reminder opens the screen it is about: ?tab=log, ?tab=students&person=…
+  // On a cold start that arrives as the page address; with the app already open, the
+  // service worker passes it along as a message.
+  useEffect(() => {
+    const TABS = ['home', 'calendar', 'log', 'stats', 'students', 'settings'];
+    const open = (href: string) => {
+      let url: URL;
+      try {
+        url = new URL(href, window.location.origin);
+      } catch {
+        return;
+      }
+      const person = url.searchParams.get('person');
+      const tab = url.searchParams.get('tab');
+      if (person) {
+        setOpenPersonId(person);
+        setActiveTab('students');
+      } else if (tab && TABS.includes(tab)) {
+        setActiveTab(tab);
+      }
+    };
+
+    const here = new URL(window.location.href);
+    if (here.searchParams.has('tab') || here.searchParams.has('person')) {
+      open(here.href);
+      here.searchParams.delete('tab');
+      here.searchParams.delete('person');
+      window.history.replaceState(window.history.state, '', here.pathname + here.search + here.hash);
+    }
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'notification-open' && typeof event.data.url === 'string') open(event.data.url);
+    };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, []);
 
   // Register service worker for PWA (production only). In dev the SW would
   // cache Vite's source modules and serve a stale, half-broken module graph,

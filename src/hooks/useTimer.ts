@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { TimerState } from '../types';
 import { toPreachingActivity } from '../utils/activityTypes';
+import { reportTimer } from '../utils/notifications';
 
 const TIMER_STORAGE_KEY = 'fieldService_timer';
 
@@ -52,6 +53,14 @@ export const useTimer = () => {
   useEffect(() => {
     localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(timerState));
   }, [timerState]);
+
+  // The server reminds about a timer left running, so it needs to know when this one
+  // started: the moment the time on it began, counting time before any pause
+  const runningSince =
+    timerState.isRunning && !timerState.isPaused && timerState.startTime ? timerState.startTime - timerState.pausedTime : null;
+  useEffect(() => {
+    void reportTimer(runningSince);
+  }, [runningSince]);
 
   useEffect(() => {
     if (timerState.isRunning && !timerState.isPaused && timerState.startTime) {

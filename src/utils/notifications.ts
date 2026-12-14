@@ -88,7 +88,11 @@ export const notifySupport = (): NotifySupport => {
 export const permissionState = (): NotificationPermission | 'unsupported' =>
   typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
 
-const VAPID_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
+// The public half of the key the reminder sender signs with. It is public by design:
+// the push service uses it to check that pushes come from trackah's server.
+const VAPID_KEY =
+  (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) ||
+  'BPZGN1oyDz_FqwldhJoanf90FTzhF7qhPMRHBiU-4R19vYC9u9zOoDYJpcvo4642iJ1M6s8E8oSrNJ-y_ru8SUg';
 
 const urlBase64ToUint8Array = (base64: string) => {
   const padded = (base64 + '='.repeat((4 - (base64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
@@ -106,21 +110,17 @@ const timezone = () => {
 
 /** Store this phone's push subscription with its preferences, so the server can send reminders. */
 const saveSubscription = async (subscription: PushSubscription, prefs: NotifyPrefs) => {
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) return;
   const json = subscription.toJSON();
-  await supabase.from('push_subscriptions').upsert(
-    {
-      user_id: data.user.id,
-      endpoint: subscription.endpoint,
-      p256dh: json.keys?.p256dh ?? null,
-      auth: json.keys?.auth ?? null,
-      prefs,
-      timezone: timezone(),
-      updated_at: new Date().toISOString()
-    },
-    { onConflict: 'endpoint' }
-  );
+  // Through a function rather than an upsert: a phone that changes hands keeps its push
+  // endpoint, and the row has to move to whoever is signed in now
+  const { error } = await supabase.rpc('save_push_subscription', {
+    p_endpoint: subscription.endpoint,
+    p_p256dh: json.keys?.p256dh ?? null,
+    p_auth: json.keys?.auth ?? null,
+    p_prefs: prefs,
+    p_timezone: timezone()
+  });
+  if (error) throw error;
 };
 
 const currentSubscription = async () => {
@@ -135,6 +135,51 @@ const syncSubscriptionPrefs = async (prefs: NotifyPrefs) => {
     if (subscription) await saveSubscription(subscription, prefs);
   } catch (err) {
     console.warn('Could not update reminder settings on the server:', err);
+  }
+};
+
+const subscribe = async (prefs: NotifyPrefs) => {
+  // `ready` never settles where the service worker did not register (a development
+  // build, some private windows), so give up rather than wait forever
+  const registration = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('No service worker')), 10000))
+  ]);
+  const subscription =
+    (await registration.pushManager.getSubscription()) ??
+    (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_KEY) }));
+  await saveSubscription(subscription, prefs);
+};
+
+/**
+ * On each open, make sure a phone with reminders on is subscribed, and that the server
+ * has its current settings and time zone. Phones that turned reminders on before the
+ * server could send them get subscribed here, without being asked again.
+ */
+export const ensurePushSubscription = async () => {
+  const prefs = loadNotifyPrefs();
+  if (!prefs.enabled || notifySupport() !== 'supported' || Notification.permission !== 'granted') return;
+  try {
+    await subscribe(prefs);
+  } catch (err) {
+    console.warn('Could not refresh the push subscription:', err);
+  }
+};
+
+/**
+ * Tell the server when the timer on this phone started, or that it stopped (null), so
+ * it can remind about a timer left running. Nothing to do on a phone without reminders.
+ */
+export const reportTimer = async (startedAt: number | null) => {
+  try {
+    const subscription = await currentSubscription();
+    if (!subscription) return;
+    await supabase
+      .from('push_subscriptions')
+      .update({ timer_started_at: startedAt === null ? null : new Date(startedAt).toISOString() })
+      .eq('endpoint', subscription.endpoint);
+  } catch (err) {
+    console.warn('Could not update the timer on the server:', err);
   }
 };
 
@@ -156,17 +201,9 @@ export const turnOnNotifications = async (): Promise<TurnOnResult> => {
   write(PREFS_KEY, JSON.stringify(prefs));
   window.dispatchEvent(new CustomEvent('trackah-notify-prefs'));
 
-  if (VAPID_KEY) {
-    try {
-      const registration = await navigator.serviceWorker.ready;
-      const subscription =
-        (await registration.pushManager.getSubscription()) ??
-        (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_KEY) }));
-      await saveSubscription(subscription, prefs);
-    } catch (err) {
-      console.warn('Push subscription failed; reminders stay on for when it works:', err);
-    }
-  }
+  // Permission is what counts as on; the subscription follows in the background and is
+  // retried each time the app opens if it does not take now
+  subscribe(prefs).catch(err => console.warn('Push subscription failed; reminders stay on for when it works:', err));
   return 'on';
 };
 
