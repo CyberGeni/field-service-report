@@ -5,7 +5,7 @@ import { useStudents } from '../../hooks/useStudents';
 import { PhotoField } from './PersonBits';
 import BottomSheet, { SheetHeader } from '../ui/BottomSheet';
 import PinMap from '../ui/PinMap';
-import { fieldClass, labelClass } from '../ui/Button';
+import { fieldClass, dateFieldClass, labelClass } from '../ui/Button';
 import { describeAccuracy, dropPinHere, PinError, PIN_ERROR_TEXT } from '../../utils/location';
 import Segmented from '../ui/Segmented';
 import { getDateString } from '../../utils/dateUtils';
@@ -95,6 +95,7 @@ const tileClass = (on: boolean) =>
   }`;
 
 const inputClass = fieldClass(false, 'border-gray-200');
+const dateInputClass = dateFieldClass(false, 'border-gray-200');
 
 /**
  * Add or edit a return visit or study.
@@ -449,7 +450,7 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
                   value={form.next_visit_date}
                   min={today}
                   onChange={e => set('next_visit_date', e.target.value)}
-                  className={inputClass}
+                  className={dateInputClass}
                 />
               )}
               {form.next_visit_date && (
@@ -511,7 +512,7 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
                       value={form.date_met}
                       max={today}
                       onChange={e => set('date_met', e.target.value)}
-                      className={inputClass}
+                      className={dateInputClass}
                     />
                   </div>
                   {isEdit && (
@@ -523,7 +524,7 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
                         value={form.last_visit_date}
                         max={today}
                         onChange={e => set('last_visit_date', e.target.value)}
-                        className={inputClass}
+                        className={dateInputClass}
                       />
                     </div>
                   )}

@@ -47,6 +47,15 @@ body {
 
   input::-webkit-date-and-time-value {
     text-align: left;
+    margin: 0;
+    min-height: 1.5rem;
+    line-height: 1.5rem;
+  }
+
+  /* Chrome pads its own date and time parts by a pixel; keep them to the one line too */
+  input::-webkit-datetime-edit,
+  input::-webkit-datetime-edit-fields-wrapper {
+    padding: 0;
   }
 }
 

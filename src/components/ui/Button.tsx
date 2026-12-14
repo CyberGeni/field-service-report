@@ -41,6 +41,14 @@ export const fieldClass = (invalid?: boolean, className?: string) =>
     className
   );
 
+/**
+ * A date or time field. iOS Safari puts the value at the top of the field rather than
+ * in the middle, so the padding here leaves room inside for exactly one 24px line:
+ * still 52 tall, with nowhere for the value to sit but the centre.
+ */
+export const dateFieldClass = (invalid?: boolean, className?: string) =>
+  fieldClass(invalid, cn('py-[13px] leading-6 focus:py-3', invalid && 'py-3', className));
+
 export const labelClass = 'block text-sm font-semibold text-gray-700';
 
 export default Button;

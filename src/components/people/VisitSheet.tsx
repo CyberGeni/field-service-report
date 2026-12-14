@@ -81,6 +81,8 @@ const VisitSheet: React.FC<VisitSheetProps> = ({ isOpen, onClose, person, visit,
     onClose();
   };
 
+  // Dates sized by padding around one line, so iOS centres the value (see dateFieldClass)
+  const dateInputClass = (cls: string) => `${cls} py-[11px] leading-6`;
   const inputClass =
     'w-full h-12 px-3.5 bg-gray-50 rounded-xl border border-gray-300 text-base text-gray-800 placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent';
 
@@ -105,7 +107,7 @@ const VisitSheet: React.FC<VisitSheetProps> = ({ isOpen, onClose, person, visit,
             {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">{error}</div>}
             <div className="space-y-1.5">
               <label htmlFor="visit-date" className="block text-sm font-semibold text-gray-800">Visit date</label>
-              <input id="visit-date" type="date" value={visitDate} max={today} onChange={e => setVisitDate(e.target.value)} className={inputClass} required />
+              <input id="visit-date" type="date" value={visitDate} max={today} onChange={e => setVisitDate(e.target.value)} className={dateInputClass(inputClass)} required />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="visit-place" className="block text-sm font-semibold text-gray-800">
@@ -135,7 +137,7 @@ const VisitSheet: React.FC<VisitSheetProps> = ({ isOpen, onClose, person, visit,
             </div>
             <div className="space-y-1.5">
               <label htmlFor="visit-next" className="block text-sm font-semibold text-gray-800">Next visit (optional)</label>
-              <input id="visit-next" type="date" value={nextVisit} min={today} onChange={e => setNextVisit(e.target.value)} className={inputClass} />
+              <input id="visit-next" type="date" value={nextVisit} min={today} onChange={e => setNextVisit(e.target.value)} className={dateInputClass(inputClass)} />
             </div>
           </div>
           <div className="px-5 pt-3 pb-6 border-t border-gray-100 space-y-2">

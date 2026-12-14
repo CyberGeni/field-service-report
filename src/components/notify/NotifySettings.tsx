@@ -3,7 +3,7 @@ import { useNotifyPrefs } from '../../hooks/useNotifyPrefs';
 import { Bell, ChevronLeft, ChevronRight } from 'lucide-react';
 import Switch from '../ui/Switch';
 import BottomSheet, { SheetBody, SheetFooter, SheetHeader } from '../ui/BottomSheet';
-import Button, { fieldClass, labelClass } from '../ui/Button';
+import Button, { dateFieldClass, labelClass } from '../ui/Button';
 import { useToast } from '../ui/toast';
 import {
   formatClock,
@@ -64,11 +64,11 @@ const QuietHoursSheet: React.FC<{ open: boolean; prefs: NotifyPrefs; onClose: ()
       <SheetBody className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-2">
           <span className={labelClass}>From</span>
-          <input type="time" value={start} onChange={e => setStart(e.target.value)} className={fieldClass()} />
+          <input type="time" value={start} onChange={e => setStart(e.target.value)} className={dateFieldClass()} />
         </label>
         <label className="flex flex-col gap-2">
           <span className={labelClass}>Until</span>
-          <input type="time" value={end} onChange={e => setEnd(e.target.value)} className={fieldClass()} />
+          <input type="time" value={end} onChange={e => setEnd(e.target.value)} className={dateFieldClass()} />
         </label>
       </SheetBody>
       <SheetFooter>
