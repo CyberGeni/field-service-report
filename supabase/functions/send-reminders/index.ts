@@ -382,6 +382,7 @@ Deno.serve(async request => {
     at?: string;
     // Checks the push library end to end against a stand-in endpoint; nothing is stored
     probe?: { endpoint: string; keys: { p256dh: string; auth: string } };
+    test?: { subscriptionId: string };
   };
 
   if (options.probe) {
@@ -396,6 +397,28 @@ Deno.serve(async request => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false }
   });
+
+  // A test message to one phone, whatever the time and its quiet hours
+  if (options.test) {
+    const { data: sub } = await db.from('push_subscriptions').select('endpoint, p256dh, auth').eq('id', options.test.subscriptionId).maybeSingle();
+    if (!sub?.p256dh || !sub.auth) return json({ test: 'no such phone' }, 404);
+    try {
+      const result = await webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        JSON.stringify({
+          title: 'Reminders are on',
+          body: 'This is a test from trackah. Your field day, visit and report reminders will come here.',
+          tag: 'test',
+          url: '/'
+        }),
+        { TTL: 600, urgency: 'high' }
+      );
+      return json({ test: 'sent', status: result.statusCode });
+    } catch (err) {
+      return json({ test: 'failed', status: (err as { statusCode?: number }).statusCode, error: String((err as Error)?.message ?? err) }, 500);
+    }
+  }
+
   const now = options.at ? new Date(options.at) : new Date();
 
   const { data: subs, error } = await db
