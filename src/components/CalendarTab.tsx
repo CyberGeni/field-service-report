@@ -263,7 +263,7 @@ const CalendarTab: React.FC<CalendarTabProps> = ({ records, settings, profile, o
   const plannedPct = target > 0 ? Math.min(100 - loggedPct, (monthPlanned / target) * 100) : 0;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <PageHeader
         eyebrow="Calendar"
         title={monthName}

@@ -83,7 +83,7 @@ export const PageHeader: React.FC<{ eyebrow?: React.ReactNode; title: React.Reac
   action,
   className
 }) => (
-  <header className={cn('px-1 pt-4 pb-1 flex items-start justify-between gap-3.5', className)}>
+  <header className={cn('px-1 pt-2 pb-1 flex items-start justify-between gap-3.5', className)}>
     <div className="min-w-0 flex flex-col gap-1.5">
       {eyebrow && <span className="text-sm font-semibold text-gray-600">{eyebrow}</span>}
       <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.02em] text-ink">{title}</h1>

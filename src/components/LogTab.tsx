@@ -127,7 +127,7 @@ const LogTab: React.FC<LogTabProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <div className="px-1 pt-4 flex flex-col gap-1.5">
         <p className="text-sm font-semibold text-gray-600">
           {now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
