@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ServiceRecord } from '../types';
+import { ServiceActivity, ServiceRecord } from '../types';
 import { calculateMonthlyTotals, getDataMonthBounds, VisitSummary } from '../utils/calculations';
 import {
   addMonths,
@@ -20,6 +20,7 @@ export interface MonthlyStatPoint {
   volunteerHours: number;
   schoolHours: number;
   creditHours: number;
+  byType: Record<ServiceActivity, number>;
   studies: number;
   dailyAverage: number;
   weeklyAverage: number;

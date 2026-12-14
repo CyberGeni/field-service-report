@@ -1,4 +1,4 @@
-import { ServiceRecord, MonthlyStats, YearlyStats, Settings, Profile, FieldServicePlan, FieldServicePlanDay, SavedMonthPlan } from '../types';
+import { ServiceRecord, MonthlyStats, YearlyStats, Settings, Profile, FieldServicePlan, FieldServicePlanDay, SavedMonthPlan, ServiceActivity } from '../types';
 import {
   getCurrentMonth,
   getCurrentServiceYearBounds,
@@ -23,15 +23,25 @@ const splitMinutes = (records: ServiceRecord[]) => {
   let preaching = 0;
   let volunteer = 0;
   let school = 0;
+  const byType: Record<ServiceActivity, number> = { h2h: 0, cart: 0, phone: 0, volunteer: 0, school: 0 };
 
   records.forEach(record => {
     const minutes = getTotalMinutes(record.hours, record.minutes);
     if (record.type === 'volunteer') volunteer += minutes;
     else if (record.type === 'school') school += minutes;
     else preaching += minutes;
+    // Anything unrecognised counts as field service, as it does in the preaching total
+    const kind: ServiceActivity = record.type in byType ? (record.type as ServiceActivity) : 'h2h';
+    byType[kind] += minutes;
   });
 
-  return { preaching, volunteer, school, credit: volunteer + school, total: preaching + volunteer + school };
+  return { preaching, volunteer, school, byType, credit: volunteer + school, total: preaching + volunteer + school };
+};
+
+/** Hours of each kind in a set of records */
+export const hoursByType = (records: ServiceRecord[]): Record<ServiceActivity, number> => {
+  const { byType } = splitMinutes(records);
+  return { h2h: byType.h2h / 60, cart: byType.cart / 60, phone: byType.phone / 60, volunteer: byType.volunteer / 60, school: byType.school / 60 };
 };
 
 export const calculateMonthlyStats = (
@@ -616,6 +626,8 @@ export interface MonthlyTotals {
   volunteerHours: number;
   schoolHours: number;
   creditHours: number; // volunteer + school
+  // Each kind of time on its own: field service, cart, telephone and the two credits
+  byType: Record<ServiceActivity, number>;
   studies: number;
   dailyAverage: number;
   weeklyAverage: number;
@@ -677,6 +689,13 @@ export const calculateMonthlyTotals = (
       volunteerHours: minutes.volunteer / 60,
       schoolHours: minutes.school / 60,
       creditHours: minutes.credit / 60,
+      byType: {
+        h2h: minutes.byType.h2h / 60,
+        cart: minutes.byType.cart / 60,
+        phone: minutes.byType.phone / 60,
+        volunteer: minutes.byType.volunteer / 60,
+        school: minutes.byType.school / 60
+      },
       studies: studentsByMonth.get(monthKey)?.size || 0,
       dailyAverage,
       // Averaged over the days lived so far, so a month in progress reads as the pace
