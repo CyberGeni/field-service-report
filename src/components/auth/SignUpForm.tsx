@@ -196,7 +196,7 @@ const SignUpForm: React.FC<SignUpFormProps> = ({ onBack, onSignUp }) => {
           </button>
           <div>
             <h1 className="text-2xl font-bold text-gray-800">Create Account</h1>
-            <p className="text-gray-600">Join Field Service Tracker</p>
+            <p className="text-gray-600">Join trackah</p>
           </div>
         </div>
 
