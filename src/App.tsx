@@ -16,6 +16,8 @@ import SignInForm from './components/auth/SignInForm';
 import SignUpForm from './components/auth/SignUpForm';
 import ForgotPasswordForm from './components/auth/ForgotPasswordForm';
 import ProfileSetup from './components/ProfileSetup';
+import NotifyAsk from './components/notify/NotifyAsk';
+import { hasBeenAsked } from './utils/notifications';
 import { useStorage } from './hooks/useStorage';
 import { getPendingReportMonth, useReportSubmissions } from './hooks/useReportSubmissions';
 import { useTimer } from './hooks/useTimer';
@@ -53,6 +55,15 @@ function App() {
     useReportSubmissions(user?.id);
 
   const pendingReportMonth = getPendingReportMonth(records, isSubmitted, trackingStartMonth);
+
+  // The reminders opt-in, asked once of everyone - people who used the app before
+  // reminders existed included - a moment after the app has opened
+  const [notifyAskOpen, setNotifyAskOpen] = useState(false);
+  useEffect(() => {
+    if (!user || !profile || hasBeenAsked()) return;
+    const timer = window.setTimeout(() => setNotifyAskOpen(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, [user, profile]);
 
   // Register service worker for PWA (production only). In dev the SW would
   // cache Vite's source modules and serve a stale, half-broken module graph,
@@ -299,6 +310,12 @@ function App() {
             onDismiss={() => setReportPromptDismissed(true)}
           />
         )}
+
+        {/* Never on top of the report prompt, and never while logging time */}
+        <NotifyAsk
+          open={notifyAskOpen && !(pendingReportMonth && !reportPromptDismissed) && activeTab !== 'log'}
+          onClose={() => setNotifyAskOpen(false)}
+        />
 
         {/* Navigation with timer indicator */}
         <Navigation 
