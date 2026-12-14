@@ -145,6 +145,7 @@ function App() {
             onBack={() => setAuthView('splash')}
             onSignIn={signIn}
             onForgotPassword={() => setAuthView('forgot-password')}
+            onSignUp={() => setAuthView('signup')}
           />
         );
       case 'signup':
@@ -152,6 +153,7 @@ function App() {
           <SignUpForm
             onBack={() => setAuthView('splash')}
             onSignUp={signUp}
+            onSignIn={() => setAuthView('signin')}
           />
         );
       case 'forgot-password':

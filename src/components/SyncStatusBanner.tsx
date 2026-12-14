@@ -26,7 +26,7 @@ const SyncStatusBanner: React.FC<SyncStatusBannerProps> = ({
   return (
     <div
       role="status"
-      className={`flex items-center space-x-2 rounded-xl px-3 py-2.5 mb-4 text-sm ${
+      className={`min-h-[44px] flex items-center gap-2.5 rounded-control px-3.5 py-2.5 mb-4 text-sm font-semibold ${
         online ? 'bg-blue-50 text-blue-800' : 'bg-amber-50 text-amber-900'
       }`}
     >
@@ -38,11 +38,11 @@ const SyncStatusBanner: React.FC<SyncStatusBannerProps> = ({
       <p>
         {online
           ? syncing
-            ? `Syncing ${waiting}...`
+            ? `Syncing ${waiting}…`
             : `${waiting} waiting to sync`
           : pendingChanges > 0
-            ? `Offline - ${waiting} saved on this device`
-            : 'Offline - your records are saved on this device'}
+            ? `Offline · ${waiting} saved on this phone`
+            : 'Offline · everything is saved on this phone'}
       </p>
     </div>
   );
