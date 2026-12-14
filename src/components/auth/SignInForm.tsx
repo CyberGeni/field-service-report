@@ -1,11 +1,13 @@
 import React, { useState } from 'react'
-import { ArrowLeft, Eye, EyeOff, Mail, Lock, AlertCircle } from 'lucide-react'
+import { Mail, Lock } from 'lucide-react'
+import { AuthAlert, AuthField, AuthHeader, AuthShell, AuthSubmit } from './AuthParts'
 import { AuthError } from '@supabase/supabase-js'
 
 interface SignInFormProps {
   onBack: () => void
   onSignIn: (email: string, password: string) => Promise<{ error: AuthError | null }>
   onForgotPassword: () => void
+  onSignUp?: () => void
 }
 
 interface FormErrors {
@@ -14,7 +16,7 @@ interface FormErrors {
   general?: string
 }
 
-const SignInForm: React.FC<SignInFormProps> = ({ onBack, onSignIn, onForgotPassword }) => {
+const SignInForm: React.FC<SignInFormProps> = ({ onBack, onSignIn, onForgotPassword, onSignUp }) => {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -26,16 +28,16 @@ const SignInForm: React.FC<SignInFormProps> = ({ onBack, onSignIn, onForgotPassw
 
     // Email validation
     if (!email.trim()) {
-      newErrors.email = 'Email is required'
+      newErrors.email = 'Enter the email you signed up with'
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      newErrors.email = 'Please enter a valid email address'
+      newErrors.email = 'That doesn’t look like an email address'
     }
 
     // Password validation
     if (!password) {
-      newErrors.password = 'Password is required'
+      newErrors.password = 'Enter your password'
     } else if (password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters'
+      newErrors.password = 'Passwords are at least 6 characters'
     }
 
     setErrors(newErrors)
@@ -54,7 +56,7 @@ const SignInForm: React.FC<SignInFormProps> = ({ onBack, onSignIn, onForgotPassw
         message.includes('invalid credentials') ||
         message.includes('wrong password') ||
         message.includes('user not found')) {
-      return 'Invalid email or password. Please check your credentials and try again.'
+      return 'That email and password don’t match. Check them, or reset your password.'
     }
     
     // Check for unconfirmed email
@@ -92,7 +94,7 @@ const SignInForm: React.FC<SignInFormProps> = ({ onBack, onSignIn, onForgotPassw
     
     // For any other errors, show a more specific message based on common patterns
     if (message.includes('invalid')) {
-      return 'Invalid email or password. Please check your credentials and try again.'
+      return 'That email and password don’t match. Check them, or reset your password.'
     }
     
     if (message.includes('not found')) {
@@ -134,119 +136,53 @@ const SignInForm: React.FC<SignInFormProps> = ({ onBack, onSignIn, onForgotPassw
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-6">
-      <div className="max-w-md w-full">
-        {/* Header */}
-        <div className="flex items-center mb-8">
-          <button
-            onClick={onBack}
-            className="p-2 rounded-lg hover:bg-white/50 transition-colors mr-4"
-          >
-            <ArrowLeft size={24} className="text-gray-600" />
-          </button>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-800">Welcome Back</h1>
-            <p className="text-gray-600">Sign in to your account</p>
-          </div>
-        </div>
+    <AuthShell>
+      <AuthHeader title="Welcome back" detail="Sign in to pick up where you left off." onBack={onBack} />
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* General Error */}
-          {errors.general && (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-start space-x-2">
-              <AlertCircle size={20} className="text-red-500 flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="text-red-600 text-sm">{errors.general}</p>
-              </div>
-            </div>
-          )}
-
-          {/* Email Field */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Email Address
-            </label>
-            <div className="relative">
-              <Mail size={20} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={`w-full pl-10 pr-4 py-3 bg-white rounded-xl border-2 transition-colors focus:outline-none ${
-                  errors.email 
-                    ? 'border-red-300 focus:border-red-500' 
-                    : 'border-gray-200 focus:border-blue-500'
-                }`}
-                placeholder="Enter your email"
-                disabled={loading}
-              />
-            </div>
-            {errors.email && (
-              <p className="text-red-600 text-sm mt-1">{errors.email}</p>
-            )}
-          </div>
-
-          {/* Password Field */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Password
-            </label>
-            <div className="relative">
-              <Lock size={20} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={`w-full pl-10 pr-12 py-3 bg-white rounded-xl border-2 transition-colors focus:outline-none ${
-                  errors.password 
-                    ? 'border-red-300 focus:border-red-500' 
-                    : 'border-gray-200 focus:border-blue-500'
-                }`}
-                placeholder="Enter your password"
-                disabled={loading}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                disabled={loading}
-              >
-                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-              </button>
-            </div>
-            {errors.password && (
-              <p className="text-red-600 text-sm mt-1">{errors.password}</p>
-            )}
-          </div>
-
-          {/* Forgot Password */}
-          <div className="text-right">
-            <button
-              type="button"
-              onClick={onForgotPassword}
-              className="text-blue-600 hover:text-blue-700 text-sm font-medium"
-              disabled={loading}
-            >
-              Forgot your password?
+      <form onSubmit={handleSubmit} noValidate className="mt-8 flex flex-col gap-6">
+        <AuthField
+          label="Email"
+          icon={Mail}
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          value={email}
+          onChange={e => setEmail(e.target.value)}
+          placeholder="you@example.com"
+          disabled={loading}
+          error={errors.email}
+        />
+        <AuthField
+          label="Password"
+          icon={Lock}
+          autoComplete="current-password"
+          value={password}
+          onChange={e => setPassword(e.target.value)}
+          placeholder="Your password"
+          disabled={loading}
+          error={errors.password}
+          reveal={{ shown: showPassword, onToggle: () => setShowPassword(!showPassword) }}
+          aside={
+            <button type="button" onClick={onForgotPassword} disabled={loading} className="text-sm font-semibold text-blue-700">
+              Forgot it?
             </button>
-          </div>
+          }
+        />
 
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white py-3 px-6 rounded-xl font-semibold transition-colors duration-200 flex items-center justify-center"
-          >
-            {loading ? (
-              <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            ) : (
-              'Sign In'
-            )}
+        {errors.general && <AuthAlert>{errors.general}</AuthAlert>}
+
+        <AuthSubmit loading={loading}>Sign in</AuthSubmit>
+      </form>
+
+      {onSignUp && (
+        <p className="mt-auto pt-10 text-center text-[15px] text-gray-600">
+          New here?{' '}
+          <button type="button" onClick={onSignUp} className="font-semibold text-blue-700">
+            Create an account
           </button>
-        </form>
-      </div>
-    </div>
+        </p>
+      )}
+    </AuthShell>
   )
 }
 

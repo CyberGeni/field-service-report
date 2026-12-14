@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
-import { PersonStatus, Student, StudentInput } from '../../types';
+import { Loader2, MapPin } from 'lucide-react';
+import { PersonLocation, PersonStatus, Student, StudentInput } from '../../types';
 import { useStudents } from '../../hooks/useStudents';
 import { PhotoField } from './PersonBits';
-import BottomSheet from '../ui/BottomSheet';
+import BottomSheet, { SheetHeader } from '../ui/BottomSheet';
+import PinMap from '../ui/PinMap';
+import { fieldClass, labelClass } from '../ui/Button';
+import { describeAccuracy, dropPinHere, PinError, PIN_ERROR_TEXT } from '../../utils/location';
 import Segmented from '../ui/Segmented';
 import { getDateString } from '../../utils/dateUtils';
 import {
@@ -42,6 +45,10 @@ interface FormState {
   date_met: string;
   place_stopped: string;
   last_visit_date: string;
+  // null: no pin, or the pin was removed
+  location: PersonLocation | null;
+  // The pin was moved by hand, so the phone's accuracy no longer describes it
+  pinMoved: boolean;
 }
 
 const emptyForm = (status: PersonStatus): FormState => ({
@@ -55,7 +62,9 @@ const emptyForm = (status: PersonStatus): FormState => ({
   last_study_notes: '',
   date_met: getDateString(new Date()),
   place_stopped: '',
-  last_visit_date: ''
+  last_visit_date: '',
+  location: null,
+  pinMoved: false
 });
 
 const fromPerson = (person: Student): FormState => ({
@@ -69,22 +78,23 @@ const fromPerson = (person: Student): FormState => ({
   last_study_notes: person.last_study_notes ?? '',
   date_met: person.date_met,
   place_stopped: person.place_stopped ?? '',
-  last_visit_date: person.last_visit_date ?? ''
+  last_visit_date: person.last_visit_date ?? '',
+  location: person.location ?? null,
+  pinMoved: false
 });
 
 // Selected and unselected looks for the two kinds of choice on the sheet
 const chipClass = (on: boolean) =>
-  `min-h-[44px] px-3.5 rounded-xl text-[15px] font-semibold border transition-colors ${
-    on ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+  `min-h-[44px] px-3.5 rounded-control text-[15px] font-semibold border transition-colors ${
+    on ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
   }`;
 
 const tileClass = (on: boolean) =>
-  `h-11 rounded-xl text-sm font-semibold border transition-colors ${
-    on ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+  `h-11 rounded-chip text-sm font-semibold border transition-colors ${
+    on ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
   }`;
 
-const inputClass =
-  'w-full h-12 px-3.5 bg-gray-50 rounded-xl border border-gray-300 text-base text-gray-800 placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent';
+const inputClass = fieldClass(false, 'border-gray-200');
 
 /**
  * Add or edit a return visit or study.
@@ -103,6 +113,8 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
   const [pickingDate, setPickingDate] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [pinError, setPinError] = useState('');
   const nameRef = useRef<HTMLInputElement>(null);
   const isEdit = Boolean(person);
   const today = getDateString(new Date());
@@ -122,6 +134,8 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
     setSaving(false);
     setPendingPhoto(null);
     setPhotoRemoved(false);
+    setLocating(false);
+    setPinError('');
     // Straight to the name: at a door every second counts
     if (!person) setTimeout(() => nameRef.current?.focus(), 50);
     // Only on opening - re-running when the list of people changes would wipe the form
@@ -150,6 +164,19 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
   ].filter((option, index, all) => all.findIndex(other => other.date === option.date) === index);
   const nextDateIsCustom = Boolean(form.next_visit_date) && !goBackOptions.some(option => option.date === form.next_visit_date);
 
+  const dropPin = async () => {
+    setLocating(true);
+    setPinError('');
+    try {
+      const pin = await dropPinHere();
+      setForm(prev => ({ ...prev, location: pin, pinMoved: false }));
+    } catch (reason) {
+      setPinError(PIN_ERROR_TEXT[(reason as PinError) in PIN_ERROR_TEXT ? (reason as PinError) : 'unavailable']);
+    } finally {
+      setLocating(false);
+    }
+  };
+
   const customTime = form.preferred_time && !TIMES.includes(form.preferred_time) ? form.preferred_time : null;
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -174,7 +201,9 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
         last_study_notes: form.last_study_notes,
         date_met: form.date_met || today,
         place_stopped: form.place_stopped,
-        last_visit_date: form.last_visit_date
+        last_visit_date: form.last_visit_date,
+        // Untouched when there never was a pin, so nothing new is sent for it
+        ...(form.location || person?.location ? { location: form.location } : {})
       };
       const saved = person ? await updateStudent(person.id, input) : await saveStudent(input);
       if (pendingPhoto) {
@@ -194,44 +223,38 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
 
   const title = isEdit
     ? `Edit ${form.status === 'study' ? 'study' : 'return visit'}`
-    : form.status === 'study' ? 'New Bible study' : 'New return visit';
+    : 'Add someone';
 
   return (
     <BottomSheet open={isOpen} onClose={onClose} labelledBy="person-sheet-title">
-        <div className="flex items-center justify-between pl-5 pr-3 pt-1 pb-1">
-          <h2 id="person-sheet-title" className="text-xl font-bold text-gray-800 font-libre-franklin">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="w-11 h-11 flex items-center justify-center rounded-xl text-gray-600 hover:bg-gray-100"
-          >
-            <X size={22} />
-          </button>
-        </div>
+        <SheetHeader
+          id="person-sheet-title"
+          title={title}
+          detail={isEdit ? undefined : `Met ${form.date_met === today ? 'today, ' : ''}${parseLocalDate(form.date_met || today).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`}
+          onClose={onClose}
+        />
 
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1">
-          <div className="overflow-y-auto px-5 pt-2 pb-4 space-y-5">
+          <div className="overflow-y-auto overscroll-contain px-6 pt-5 pb-5 space-y-7">
             {error && (
-              <div role="alert" className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">{error}</div>
+              <div role="alert" className="bg-red-50 rounded-control p-3.5 text-sm text-red-700">{error}</div>
             )}
 
             {/* What they are - only worth asking when it is not already obvious */}
-            {(isEdit || defaultStatus === 'study') && (
-              <Segmented<PersonStatus>
-                label="Type"
-                value={form.status}
-                onChange={status => set('status', status)}
-                activeClassName={form.status === 'study' ? 'text-purple-700' : 'text-blue-700'}
-                options={[
-                  { value: 'return_visit', label: 'Return visit' },
-                  { value: 'study', label: 'Bible study' }
-                ]}
-              />
-            )}
+            <Segmented<PersonStatus>
+              label="Who they are"
+              value={form.status}
+              onChange={status => set('status', status)}
+              trackClassName="bg-gray-200"
+              activeClassName={form.status === 'study' ? 'text-purple-700' : 'text-blue-700'}
+              options={[
+                { value: 'return_visit', label: 'Return visit' },
+                { value: 'study', label: 'Bible study' }
+              ]}
+            />
 
-            <div className="space-y-1.5">
-              <label htmlFor="person-name" className="block text-sm font-semibold text-gray-800">Name</label>
+            <div className="flex flex-col gap-3">
+              <label htmlFor="person-name" className={labelClass}>Name</label>
               <input
                 id="person-name"
                 ref={nameRef}
@@ -243,34 +266,76 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="person-where" className="block text-sm font-semibold text-gray-800">Where</label>
+            {/* Where: the pin first, because it's quickest standing at the door; the
+                address can be tidied later */}
+            <div className="flex flex-col gap-3">
+              <span className={labelClass}>Where</span>
+              {form.location ? (
+                <div className="border border-gray-200 rounded-control overflow-hidden">
+                  <PinMap
+                    location={form.pinMoved ? { lat: form.location.lat, lng: form.location.lng } : form.location}
+                    height={168}
+                    badge="Drag the map to move the pin"
+                    onMove={position => setForm(prev => ({ ...prev, location: prev.location && { ...prev.location, ...position, accuracy: undefined }, pinMoved: true }))}
+                  />
+                  <div className="pl-4 pr-3 py-3 flex items-center gap-3 border-t border-gray-100">
+                    <span className="flex-1 min-w-0 flex flex-col gap-px">
+                      <span className="text-[15px] font-semibold text-ink">{form.pinMoved ? 'Pin moved by hand' : isEdit && person?.location === form.location ? `Pinned ${form.location.pinned_at ? parseLocalDate(form.location.pinned_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : ''}` : 'Pinned where you’re standing'}</span>
+                      {!form.pinMoved && describeAccuracy(form.location.accuracy) && (
+                        <span className="text-[13px] text-gray-600">{describeAccuracy(form.location.accuracy)}</span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setForm(prev => ({ ...prev, location: null, pinMoved: false }))}
+                      className="h-10 px-3 rounded-chip bg-page text-gray-700 text-sm font-semibold hover:bg-gray-200"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={dropPin}
+                  disabled={locating}
+                  className="min-h-[64px] px-4 py-3 border border-dashed border-blue-300 rounded-control bg-blue-50 text-blue-700 flex items-center gap-3.5 text-left hover:bg-blue-100/60 disabled:cursor-wait"
+                >
+                  <span className="w-10 h-10 shrink-0 rounded-xl bg-blue-600 text-white flex items-center justify-center">
+                    {locating ? <Loader2 size={20} className="animate-spin" aria-hidden="true" /> : <MapPin size={20} aria-hidden="true" />}
+                  </span>
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-base font-semibold">{locating ? 'Finding where you are…' : 'Drop a pin where I am'}</span>
+                    <span className="text-[13px] text-blue-800">Uses your phone’s location once</span>
+                  </span>
+                </button>
+              )}
+              {pinError && <p role="alert" className="text-[13px] text-red-700">{pinError}</p>}
               <input
                 id="person-where"
+                aria-label="Address or directions"
                 value={form.address}
                 onChange={e => set('address', e.target.value)}
                 autoComplete="off"
                 className={inputClass}
-                placeholder="Street, flat number or a landmark"
+                placeholder="Address or directions (optional)"
               />
-              <div className="pt-1">
-                <PhotoField
-                  path={photoRemoved ? undefined : person?.photo_path}
-                  pending={pendingPhoto}
-                  onPick={file => {
-                    setPendingPhoto(file);
-                    setPhotoRemoved(false);
-                  }}
-                  onRemove={() => {
-                    setPendingPhoto(null);
-                    setPhotoRemoved(true);
-                  }}
-                />
-              </div>
+              <PhotoField
+                path={photoRemoved ? undefined : person?.photo_path}
+                pending={pendingPhoto}
+                onPick={file => {
+                  setPendingPhoto(file);
+                  setPhotoRemoved(false);
+                }}
+                onRemove={() => {
+                  setPendingPhoto(null);
+                  setPhotoRemoved(true);
+                }}
+              />
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="person-publication" className="block text-sm font-semibold text-gray-800">
+            <div className="flex flex-col gap-3">
+              <label htmlFor="person-publication" className={labelClass}>
                 {form.status === 'study' ? 'Studying' : 'Publication left with them'}
               </label>
               <input
@@ -290,7 +355,7 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-gray-800">Usually home</span>
+                <span className={labelClass}>Usually home</span>
                 <span className="flex">
                   <button
                     type="button"
@@ -349,7 +414,7 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
             </div>
 
             <div className="space-y-2">
-              <span className="block text-sm font-semibold text-gray-800">Go back</span>
+              <span className={labelClass}>Go back</span>
               <div className="flex flex-wrap gap-2">
                 {goBackOptions.map(option => {
                   const on = form.next_visit_date === option.date;
@@ -405,8 +470,8 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="person-notes" className="block text-sm font-semibold text-gray-800">
+            <div className="flex flex-col gap-3">
+              <label htmlFor="person-notes" className={labelClass}>
                 {form.status === 'study' ? 'Notes' : 'What you talked about'}
               </label>
               <textarea
@@ -414,7 +479,7 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
                 rows={3}
                 value={form.last_study_notes}
                 onChange={e => set('last_study_notes', e.target.value)}
-                className="w-full px-3.5 py-3 bg-gray-50 rounded-xl border border-gray-300 text-base text-gray-800 placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+                className="w-full px-3.5 py-3 bg-white rounded-control border border-gray-200 text-base text-ink placeholder:text-gray-500 focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 resize-none"
                 placeholder="Their question, the scripture you read, what to bring next time"
               />
             </div>
@@ -425,7 +490,7 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
             <div className="space-y-4 pt-1">
                 {form.status === 'study' && (
                   <div className="space-y-1.5">
-                    <label htmlFor="person-place" className="block text-sm font-semibold text-gray-800">Where the study is up to</label>
+                    <label htmlFor="person-place" className={labelClass}>Where the study is up to</label>
                     <input
                       id="person-place"
                       value={form.place_stopped}
@@ -439,7 +504,7 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
                     row, and the second one ran under its calendar icon */}
                 <div className="grid gap-3 grid-cols-1">
                   <div className="space-y-1.5">
-                    <label htmlFor="person-met" className="block text-sm font-semibold text-gray-800">Date met</label>
+                    <label htmlFor="person-met" className={labelClass}>Date met</label>
                     <input
                       id="person-met"
                       type="date"
@@ -451,7 +516,7 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
                   </div>
                   {isEdit && (
                     <div className="space-y-1.5">
-                      <label htmlFor="person-last" className="block text-sm font-semibold text-gray-800">Last visit</label>
+                      <label htmlFor="person-last" className={labelClass}>Last visit</label>
                       <input
                         id="person-last"
                         type="date"
@@ -466,13 +531,13 @@ const PersonSheet: React.FC<PersonSheetProps> = ({ isOpen, onClose, person, defa
             </div>
           </div>
 
-          <div className="px-5 pt-3 pb-6 border-t border-gray-100 space-y-2">
+          <div className="px-6 pt-3 pb-5 border-t border-gray-100 space-y-2">
             <button
               type="submit"
               disabled={saving}
-              className="w-full h-[54px] rounded-2xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-[17px] font-semibold"
+              className="w-full h-[52px] rounded-control bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-base font-semibold"
             >
-              {isEdit ? 'Save changes' : form.status === 'study' ? 'Save study' : 'Save return visit'}
+              {isEdit ? 'Save changes' : form.status === 'study' ? 'Save Bible study' : 'Save return visit'}
             </button>
             <p className="text-center text-[13px] text-gray-600">Saves on your phone even with no signal</p>
           </div>

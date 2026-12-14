@@ -1,9 +1,9 @@
-import { FieldDayOverride, FieldServiceDay, Settings } from '../types';
+import { FieldDayOverride, FieldServiceDay, PreachingActivity, Settings } from '../types';
 import { getDateString, getDefaultMaxExtraHours, getMaxExtraHours, isPriorityFieldDay } from './dateUtils';
 
 /** What a date holds as far as going out is concerned, one-off changes included. */
 export interface FieldDayOn {
-  type: 'h2h' | 'cart';
+  type: PreachingActivity;
   potentialHours: number;
   // How far past potentialHours the plan may push the day when the month is short
   maxExtraHours: number;

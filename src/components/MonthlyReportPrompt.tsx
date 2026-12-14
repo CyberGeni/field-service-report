@@ -1,18 +1,19 @@
 import React, { useState } from 'react';
-import { Copy, FileText, X } from 'lucide-react';
+import { Copy, FileText } from 'lucide-react';
 import { ServiceRecord } from '../types';
 import { formatReportText, useMonthlyReport } from '../hooks/useMonthlyReport';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
 import { useStudentVisits } from '../hooks/useStudentVisits';
 import { ReportSubmission } from '../hooks/useReportSubmissions';
-import { formatHoursMinutes, parseMonthKey } from '../utils/dateUtils';
+import { formatHoursMinutesTight, parseMonthKey } from '../utils/dateUtils';
 import {
   applyReportRounding,
   MINUTES_PER_HOUR,
   ReportRounding
 } from '../utils/reportRounding';
 import { useToast } from './ui/toast';
-import Dialog from './ui/Dialog';
+import BottomSheet from './ui/BottomSheet';
+import Button from './ui/Button';
 
 interface MonthlyReportPromptProps {
   monthKey: string; // the month being reported, YYYY-MM
@@ -61,26 +62,10 @@ const MonthlyReportPrompt: React.FC<MonthlyReportPromptProps> = ({
   const nextMonthName = new Date(year, month).toLocaleDateString('en-US', { month: 'long' });
 
   const options: { value: ReportRounding; label: string; hint: string }[] = [
-    {
-      value: 'asIs',
-      label: `Send as it is (${wholeHours}h ${leftoverMinutes}min)`,
-      hint: 'Report exactly what you logged'
-    },
-    {
-      value: 'carryOver',
-      label: `Carry ${leftoverMinutes}min over`,
-      hint: `Report ${wholeHours}h now, the rest counts toward ${nextMonthName}`
-    },
-    {
-      value: 'roundUp',
-      label: `Round up to ${wholeHours + 1}h`,
-      hint: `Reports ${MINUTES_PER_HOUR - leftoverMinutes}min more than you logged`
-    },
-    {
-      value: 'roundDown',
-      label: `Round down to ${wholeHours}h`,
-      hint: `Drops the extra ${leftoverMinutes}min`
-    }
+    { value: 'asIs', label: 'Send as it is', hint: `${wholeHours}h ${leftoverMinutes}m, exactly what you logged` },
+    { value: 'carryOver', label: `Carry ${leftoverMinutes}m to ${nextMonthName}`, hint: `Report ${wholeHours}h now` },
+    { value: 'roundUp', label: `Round up to ${wholeHours + 1}h`, hint: `${MINUTES_PER_HOUR - leftoverMinutes}m more than you logged` },
+    { value: 'roundDown', label: `Round down to ${wholeHours}h`, hint: `Drops the extra ${leftoverMinutes}m` }
   ];
 
   const handleCopy = async () => {
@@ -91,8 +76,8 @@ const MonthlyReportPrompt: React.FC<MonthlyReportPromptProps> = ({
     if (!succeeded) {
       addToast({
         type: 'error',
-        title: 'Copy Failed',
-        description: 'Your browser blocked clipboard access'
+        title: 'Couldn’t copy',
+        description: 'Your browser blocked the clipboard. Try again, or copy it from Stats.'
       });
       return;
     }
@@ -107,112 +92,81 @@ const MonthlyReportPrompt: React.FC<MonthlyReportPromptProps> = ({
 
     addToast({
       type: 'success',
-      title: 'Report Copied',
-      description: 'Report copied to clipboard and ready to send to your group overseer'
+      title: 'Report copied',
+      description: 'Paste it into a message to your group overseer'
     });
   };
 
   return (
-    <Dialog open onClose={onDismiss} labelledBy="report-prompt-title" className="max-w-md p-6 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex items-center space-x-3">
-            <FileText size={24} className="text-blue-500" />
-            <h2 id="report-prompt-title" className="text-lg font-semibold text-gray-800">
-              Send your {report.month} report
+    <BottomSheet open onClose={onDismiss} labelledBy="report-prompt-title">
+      <div className="overflow-y-auto overscroll-contain px-5 pt-2 pb-6 flex flex-col gap-6">
+        <header className="flex items-start gap-3.5">
+          <span className="w-11 h-11 shrink-0 rounded-[14px] bg-blue-50 text-blue-600 flex items-center justify-center" aria-hidden="true">
+            <FileText size={22} />
+          </span>
+          <span className="flex-1 flex flex-col gap-1.5">
+            <h2 id="report-prompt-title" className="font-display text-[22px] leading-tight font-bold text-ink">
+              Your {report.month} report
             </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onDismiss}
-            aria-label="Close"
-            className="p-1 -mr-1 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors"
-          >
-            <X size={20} />
-          </button>
-        </div>
+            <span className="text-[15px] leading-snug text-gray-600">{report.month} is over. Copy it and send it to your congregation.</span>
+          </span>
+        </header>
 
-        <p className="text-sm text-gray-600 mb-4">
-          {report.month} is over. Copy your report and send it to your congregation - this
-          reminder keeps coming back until you do.
-        </p>
-
-        <div className="bg-gray-50 rounded-xl p-4 space-y-2 mb-5">
-          <div className="flex justify-between items-center">
-            <span className="text-gray-600">Time logged</span>
-            <span className="font-semibold text-gray-900 tabular-nums">
-              {formatHoursMinutes(report.hours)}
-            </span>
-          </div>
-          {carriedInMinutes > 0 && (
-            <div className="flex justify-between items-center">
-              <span className="text-gray-600">Carried over</span>
-              <span className="font-semibold text-gray-900 tabular-nums">
-                +{carriedInMinutes}min
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="p-[18px] rounded-2xl bg-gray-50 flex flex-col gap-1">
+            <span className="text-[13px] font-semibold text-gray-600">Hours</span>
+            <span className="text-2xl font-bold text-ink tabular-nums">{formatHoursMinutesTight(rounded.reportedMinutes / MINUTES_PER_HOUR)}</span>
+            {(carriedInMinutes > 0 || rounded.reportedMinutes !== loggedMinutes) && (
+              <span className="text-[13px] text-gray-600">
+                {formatHoursMinutesTight(report.hours)} logged{carriedInMinutes > 0 ? ` + ${carriedInMinutes}m carried in` : ''}
               </span>
-            </div>
-          )}
-          <div className="flex justify-between items-center">
-            <span className="text-gray-600">Bible studies</span>
-            <span className="font-semibold text-gray-900 tabular-nums">{report.studies}</span>
+            )}
           </div>
-          <div className="flex justify-between items-center pt-2 border-t border-gray-200">
-            <span className="text-gray-600">Reporting</span>
-            <span className="font-semibold text-gray-900 tabular-nums">
-              {formatHoursMinutes(rounded.reportedMinutes / MINUTES_PER_HOUR)}
-            </span>
+          <div className="p-[18px] rounded-2xl bg-gray-50 flex flex-col gap-1">
+            <span className="text-[13px] font-semibold text-gray-600">Bible studies</span>
+            <span className="text-2xl font-bold text-ink">{report.studies}</span>
           </div>
         </div>
 
+        {/* Only when there are spare minutes: one grouped choice */}
         {needsRounding && (
-          <fieldset className="mb-5">
-            <legend className="text-sm font-medium text-gray-700 mb-2">
-              You have {leftoverMinutes}min over a whole hour
-            </legend>
-            <div className="space-y-2">
-              {options.map(option => (
-                <label
-                  key={option.value}
-                  className={`flex items-start space-x-3 p-3 rounded-xl border cursor-pointer transition-colors ${
-                    rounding === option.value
-                      ? 'border-blue-500 bg-blue-50'
-                      : 'border-gray-200 hover:bg-gray-50'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="report-rounding"
-                    value={option.value}
-                    checked={rounding === option.value}
-                    onChange={() => setRounding(option.value)}
-                    className="mt-1 accent-blue-600"
-                  />
-                  <span>
-                    <span className="block text-sm font-medium text-gray-800">{option.label}</span>
-                    <span className="block text-xs text-gray-500">{option.hint}</span>
-                  </span>
-                </label>
-              ))}
+          <fieldset className="flex flex-col">
+            <legend className="mb-2.5 text-sm font-semibold text-gray-700">{leftoverMinutes} minutes over a whole hour</legend>
+            <div className="border border-gray-200 rounded-[18px] overflow-hidden divide-y divide-gray-100">
+              {options.map(option => {
+                const chosen = rounding === option.value;
+                return (
+                  <label key={option.value} className={`min-h-[56px] px-3.5 py-2 flex items-center gap-3.5 cursor-pointer transition-colors ${chosen ? 'bg-blue-50' : 'bg-white hover:bg-gray-50'}`}>
+                    <input
+                      type="radio"
+                      name="report-rounding"
+                      value={option.value}
+                      checked={chosen}
+                      onChange={() => setRounding(option.value)}
+                      className="w-5 h-5 accent-blue-600"
+                    />
+                    <span className="flex-1 flex flex-col">
+                      <span className="text-[15px] font-semibold text-ink">{option.label}</span>
+                      <span className="text-[13px] text-gray-600">{option.hint}</span>
+                    </span>
+                  </label>
+                );
+              })}
             </div>
           </fieldset>
         )}
 
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="w-full flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 rounded-xl transition-colors"
-        >
-          <Copy size={18} />
-          <span>Copy Report</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="w-full mt-2 py-3 text-sm font-medium text-gray-500 hover:text-gray-700 transition-colors"
-        >
-          Remind me later
-        </button>
-    </Dialog>
+        <div className="flex flex-col gap-2">
+          <Button onClick={handleCopy} className="h-14 rounded-2xl">
+            <Copy size={18} aria-hidden="true" />
+            Copy report
+          </Button>
+          <Button variant="text" size="md" onClick={onDismiss} className="text-gray-700">
+            Remind me later
+          </Button>
+        </div>
+      </div>
+    </BottomSheet>
   );
 };
 

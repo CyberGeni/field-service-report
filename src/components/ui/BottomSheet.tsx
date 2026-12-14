@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { AnimatePresence, motion, PanInfo, useDragControls } from 'motion/react';
+import { X } from 'lucide-react';
 import { dur, ease, softSpring } from '../../lib/motion';
 
 interface BottomSheetProps {
@@ -53,7 +54,7 @@ const BottomSheet: React.FC<BottomSheetProps> = ({ open, onClose, labelledBy, ch
           exit={{ opacity: 1 }}
         >
           <motion.div
-            className="absolute inset-0 bg-black/50"
+            className="absolute inset-0 bg-gray-900/40"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: dur.base, ease } }}
             exit={{ opacity: 0, transition: { duration: dur.fast, ease } }}
@@ -64,7 +65,7 @@ const BottomSheet: React.FC<BottomSheetProps> = ({ open, onClose, labelledBy, ch
             role="dialog"
             aria-modal="true"
             aria-labelledby={labelledBy}
-            className="relative bg-white w-full max-w-md rounded-t-3xl max-h-[92vh] flex flex-col shadow-2xl"
+            className="relative bg-white w-full max-w-md rounded-t-sheet max-h-[92dvh] flex flex-col shadow-[0_-4px_20px_rgba(17,24,39,0.08)] pb-[env(safe-area-inset-bottom)]"
             initial={{ y: '100%' }}
             animate={{ y: 0, transition: softSpring }}
             exit={{ y: '100%', transition: { duration: dur.base, ease } }}
@@ -80,7 +81,7 @@ const BottomSheet: React.FC<BottomSheetProps> = ({ open, onClose, labelledBy, ch
               className="flex justify-center pt-2 pb-1 cursor-grab active:cursor-grabbing touch-none"
               onPointerDown={event => drag.start(event)}
             >
-              <span className="w-10 h-1.5 rounded-full bg-gray-300" />
+              <span className="w-10 h-[5px] rounded-full bg-gray-300" />
             </div>
             {children}
           </motion.div>
@@ -89,5 +90,28 @@ const BottomSheet: React.FC<BottomSheetProps> = ({ open, onClose, labelledBy, ch
     </AnimatePresence>
   );
 };
+
+/** Title row of a sheet: the title, an optional line under it, and a close button */
+export const SheetHeader: React.FC<{ id: string; title: React.ReactNode; detail?: React.ReactNode; onClose: () => void }> = ({ id, title, detail, onClose }) => (
+  <div className="flex items-start justify-between gap-3 pl-6 pr-3 pt-1 pb-2">
+    <div className="min-w-0 pt-1.5 flex flex-col gap-0.5">
+      <h2 id={id} className="font-display text-[22px] leading-tight font-bold text-ink">{title}</h2>
+      {detail && <p className="text-sm text-gray-600">{detail}</p>}
+    </div>
+    <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-full text-gray-600 hover:bg-gray-100">
+      <X size={22} aria-hidden="true" />
+    </button>
+  </div>
+);
+
+/** The scrolling middle of a sheet */
+export const SheetBody: React.FC<{ className?: string; children: React.ReactNode }> = ({ className = '', children }) => (
+  <div className={`overflow-y-auto overscroll-contain px-6 pt-2 pb-5 ${className}`}>{children}</div>
+);
+
+/** The pinned bottom of a sheet, where its one primary button sits */
+export const SheetFooter: React.FC<{ className?: string; children: React.ReactNode }> = ({ className = '', children }) => (
+  <div className={`px-6 pt-3 pb-5 border-t border-gray-100 ${className}`}>{children}</div>
+);
 
 export default BottomSheet;

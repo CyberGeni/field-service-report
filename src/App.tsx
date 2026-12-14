@@ -16,6 +16,8 @@ import SignInForm from './components/auth/SignInForm';
 import SignUpForm from './components/auth/SignUpForm';
 import ForgotPasswordForm from './components/auth/ForgotPasswordForm';
 import ProfileSetup from './components/ProfileSetup';
+import NotifyAsk from './components/notify/NotifyAsk';
+import { ensurePushSubscription, hasBeenAsked } from './utils/notifications';
 import { useStorage } from './hooks/useStorage';
 import { getPendingReportMonth, useReportSubmissions } from './hooks/useReportSubmissions';
 import { useTimer } from './hooks/useTimer';
@@ -53,6 +55,57 @@ function App() {
     useReportSubmissions(user?.id);
 
   const pendingReportMonth = getPendingReportMonth(records, isSubmitted, trackingStartMonth);
+
+  // The reminders opt-in, asked once of everyone - people who used the app before
+  // reminders existed included - a moment after the app has opened
+  const [notifyAskOpen, setNotifyAskOpen] = useState(false);
+  useEffect(() => {
+    if (!user || !profile || hasBeenAsked()) return;
+    const timer = window.setTimeout(() => setNotifyAskOpen(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, [user, profile]);
+
+  // A phone with reminders on stays subscribed, with its settings and time zone up to date
+  useEffect(() => {
+    if (user) void ensurePushSubscription();
+  }, [user]);
+
+  // A tapped reminder opens the screen it is about: ?tab=log, ?tab=students&person=…
+  // On a cold start that arrives as the page address; with the app already open, the
+  // service worker passes it along as a message.
+  useEffect(() => {
+    const TABS = ['home', 'calendar', 'log', 'stats', 'students', 'settings'];
+    const open = (href: string) => {
+      let url: URL;
+      try {
+        url = new URL(href, window.location.origin);
+      } catch {
+        return;
+      }
+      const person = url.searchParams.get('person');
+      const tab = url.searchParams.get('tab');
+      if (person) {
+        setOpenPersonId(person);
+        setActiveTab('students');
+      } else if (tab && TABS.includes(tab)) {
+        setActiveTab(tab);
+      }
+    };
+
+    const here = new URL(window.location.href);
+    if (here.searchParams.has('tab') || here.searchParams.has('person')) {
+      open(here.href);
+      here.searchParams.delete('tab');
+      here.searchParams.delete('person');
+      window.history.replaceState(window.history.state, '', here.pathname + here.search + here.hash);
+    }
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'notification-open' && typeof event.data.url === 'string') open(event.data.url);
+    };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, []);
 
   // Register service worker for PWA (production only). In dev the SW would
   // cache Vite's source modules and serve a stale, half-broken module graph,
@@ -116,10 +169,10 @@ function App() {
   // Show loading screen while checking auth or loading data
   if (authLoading || (user && (profileLoading || storageLoading))) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-white to-gray-100 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading...</p>
+      <div className="min-h-[100dvh] bg-page flex items-center justify-center">
+        <div className="text-center" role="status">
+          <div className="w-10 h-10 border-[3px] border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" aria-hidden="true"></div>
+          <p className="text-gray-600">Loading…</p>
         </div>
       </div>
     );
@@ -134,6 +187,7 @@ function App() {
             onBack={() => setAuthView('splash')}
             onSignIn={signIn}
             onForgotPassword={() => setAuthView('forgot-password')}
+            onSignUp={() => setAuthView('signup')}
           />
         );
       case 'signup':
@@ -141,6 +195,7 @@ function App() {
           <SignUpForm
             onBack={() => setAuthView('splash')}
             onSignUp={signUp}
+            onSignIn={() => setAuthView('signin')}
           />
         );
       case 'forgot-password':
@@ -207,6 +262,25 @@ function App() {
     return result;
   };
 
+  const homeTab = (
+    <HomeTab
+      records={records}
+      settings={settings}
+      profile={profile}
+      timerState={timerState}
+      onOpenPerson={openPerson}
+      onUpdateSettings={updateSettings}
+      onOpenSettings={() => setActiveTab('settings')}
+      onOpenCalendar={() => setActiveTab('calendar')}
+      onOpenLog={() => setActiveTab('log')}
+      onStartToday={type => {
+        setServiceType(type);
+        startTimer();
+        setActiveTab('log');
+      }}
+    />
+  );
+
   const renderActiveTab = () => {
     switch (activeTab) {
       case 'log':
@@ -226,7 +300,7 @@ function App() {
           />
         );
       case 'home':
-        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} onOpenSettings={() => setActiveTab('settings')} />;
+        return homeTab;
       case 'calendar':
         return <CalendarTab records={records} settings={settings} profile={profile} onSaveRecord={saveRecord} onDeleteRecord={deleteRecord} onUpdateSettings={updateSettings} />;
       case 'stats':
@@ -245,15 +319,15 @@ function App() {
           />
         );
       default:
-        return <HomeTab records={records} settings={settings} profile={profile} onOpenPerson={openPerson} onUpdateSettings={updateSettings} onOpenSettings={() => setActiveTab('settings')} />;
+        return homeTab;
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-white to-gray-100 pb-20">
+    <div className="min-h-[100dvh] bg-page pb-[calc(env(safe-area-inset-bottom)+104px)]">
       <div className="max-w-md mx-auto">
         {/* Main Content */}
-        <main className="p-6 pt-8">
+        <main className="px-5 pt-[max(20px,env(safe-area-inset-top))]">
           <SyncStatusBanner online={online} syncing={syncing} pendingChanges={pendingChanges} />
 
           {/* Keyed by tab so switching away from a broken screen clears the error */}
@@ -280,6 +354,12 @@ function App() {
             onDismiss={() => setReportPromptDismissed(true)}
           />
         )}
+
+        {/* Never on top of the report prompt, and never while logging time */}
+        <NotifyAsk
+          open={notifyAskOpen && !(pendingReportMonth && !reportPromptDismissed) && activeTab !== 'log'}
+          onClose={() => setNotifyAskOpen(false)}
+        />
 
         {/* Navigation with timer indicator */}
         <Navigation 

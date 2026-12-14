@@ -1,38 +1,38 @@
 import React from 'react';
-import { Pause, Play, Square } from 'lucide-react';
-import { TimerState } from '../types';
+import { GraduationCap, Pause, Play, Square } from 'lucide-react';
+import { PreachingActivity, TimerState } from '../types';
 import { formatHoursMinutesShort, getTimerDisplay } from '../utils/dateUtils';
+import { ACTIVITY_META } from '../utils/activityTypes';
 import Segmented from './ui/Segmented';
+import Card from './ui/Card';
 
 interface TimerProps {
   timerState: TimerState;
   onStart: () => void;
   onPause: () => void;
   onStop: () => void;
-  onSetServiceType: (type: 'h2h' | 'cart') => void;
+  onSetServiceType: (type: PreachingActivity) => void;
   // Hours the plan asks of today; null when it asks none
   targetHours: number | null;
   // Opens the credit sheet; left out when this user has no credits to log
   onLogCredit?: () => void;
 }
 
-const RADIUS = 110;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const HOUR_MS = 3600000;
 
 /**
  * The session in progress: what kind of service, how long so far, and how that
  * stands against what the plan asks of today.
  *
- * The ring fills toward today's planned hours. On a day the plan asks nothing of, it
- * fills once an hour instead, so it still shows time passing rather than sitting empty.
+ * One big number and a thin bar toward today's planned hours. On a day the plan asks
+ * nothing of, the bar fills once an hour instead, so it still shows time passing.
  */
 const Timer: React.FC<TimerProps> = ({ timerState, onStart, onPause, onStop, onSetServiceType, targetHours, onLogCredit }) => {
   const running = timerState.isRunning && !timerState.isPaused;
   const paused = timerState.isPaused;
   const idle = !running && !paused;
   const elapsed = timerState.totalTime;
-  const isCart = timerState.serviceType === 'cart';
+  const accent = ACTIVITY_META[timerState.serviceType].accent;
 
   const targetMs = targetHours && targetHours > 0 ? targetHours * HOUR_MS : null;
   const progress = targetMs ? Math.min(1, elapsed / targetMs) : (elapsed % HOUR_MS) / HOUR_MS;
@@ -42,96 +42,80 @@ const Timer: React.FC<TimerProps> = ({ timerState, onStart, onPause, onStop, onS
     ? idle
       ? `${formatHoursMinutesShort(targetHours!)} planned for today`
       : leftHours > 0
-        ? `${formatHoursMinutesShort(leftHours)} to today’s plan`
+        ? `${formatHoursMinutesShort(leftHours)} left of today’s ${formatHoursMinutesShort(targetHours!)}`
         : 'Today’s plan reached'
     : 'Nothing planned for today';
 
+  const status = running ? 'Running' : paused ? 'Paused' : 'Ready when you are';
+  const statusColour = running ? 'text-blue-700' : paused ? 'text-amber-800' : 'text-gray-600';
+
   return (
-    <section aria-label="Timer" className="bg-white rounded-[20px] p-5 flex flex-col items-center gap-[18px] shadow-sm">
-      <Segmented<'h2h' | 'cart'>
-        label="Service type"
+    <Card aria-label="Timer" className="pt-5 pb-4 flex flex-col gap-6">
+      <Segmented<PreachingActivity>
+        label="Type of service"
         value={timerState.serviceType}
         onChange={onSetServiceType}
-        activeClassName={isCart ? 'text-purple-700' : 'text-blue-700'}
-        className="w-full"
+        trackClassName="bg-gray-200"
+        size="sm"
+        columns="1.5fr 1fr 1fr"
         options={[
-          { value: 'h2h', label: 'House to house' },
-          { value: 'cart', label: 'Cart witnessing' }
+          { value: 'h2h', label: 'Field service' },
+          { value: 'cart', label: 'Cart' },
+          { value: 'phone', label: 'Telephone' }
         ]}
       />
 
-      <div className="relative w-[248px] h-[248px]">
-        <svg width="248" height="248" viewBox="0 0 248 248" aria-hidden="true" className="-rotate-90">
-          <circle cx="124" cy="124" r={RADIUS} fill="none" stroke="#eef2f7" strokeWidth="14" />
-          <circle
-            cx="124"
-            cy="124"
-            r={RADIUS}
-            fill="none"
-            stroke={isCart ? '#9333ea' : '#2563eb'}
-            strokeWidth="14"
-            strokeLinecap="round"
-            strokeDasharray={CIRCUMFERENCE}
-            strokeDashoffset={CIRCUMFERENCE * (1 - progress)}
-            style={{ transition: 'stroke-dashoffset 500ms cubic-bezier(0.22, 1, 0.36, 1), stroke 250ms ease' }}
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1" aria-live="polite">
-          {running && (
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-red-700">
-              <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" aria-hidden="true" />
-              Recording
-            </span>
-          )}
-          {paused && <span className="text-[13px] font-semibold text-amber-700">Paused</span>}
-          {idle && <span className="text-[13px] font-semibold text-gray-600">Ready when you are</span>}
-          <span className="font-libre-franklin text-[44px] font-semibold tracking-tight tabular-nums text-gray-800" aria-label={`Time ${getTimerDisplay(elapsed)}`}>
-            {getTimerDisplay(elapsed)}
-          </span>
-          <span className="text-sm text-gray-600 px-6 text-center">{caption}</span>
-        </div>
+      <div className="flex flex-col items-center gap-2 pt-1.5" aria-live="polite">
+        <span className={`text-[13px] font-bold uppercase tracking-[0.04em] ${statusColour}`}>{status}</span>
+        <span
+          className="font-display text-[56px] leading-[1.05] font-bold tracking-[-0.03em] text-ink tabular-nums"
+          aria-label={`Time ${getTimerDisplay(elapsed)}`}
+        >
+          {getTimerDisplay(elapsed)}
+        </span>
+        <span className="text-sm text-gray-600 text-center">{caption}</span>
+      </div>
+
+      <div className="h-1.5 rounded-full bg-blue-50 overflow-hidden" aria-hidden="true">
+        <span
+          className="block h-full rounded-full"
+          style={{
+            width: `${progress * 100}%`,
+            background: accent,
+            transition: 'width 500ms cubic-bezier(0.22, 1, 0.36, 1), background-color 250ms ease'
+          }}
+        />
       </div>
 
       {idle ? (
-        <button
-          type="button"
-          onClick={onStart}
-          className="w-full h-14 rounded-2xl bg-green-600 hover:bg-green-700 text-white text-[17px] font-semibold flex items-center justify-center gap-2.5"
-        >
+        <button type="button" onClick={onStart} className="h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-[17px] font-semibold flex items-center justify-center gap-3">
           <Play size={20} fill="currentColor" aria-hidden="true" />
-          Start field service
+          Start
         </button>
       ) : (
-        <div className="grid grid-cols-2 gap-2.5 w-full">
+        <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
             onClick={running ? onPause : onStart}
-            className="h-14 rounded-2xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-800 text-base font-semibold flex items-center justify-center gap-2"
+            className="h-14 rounded-2xl bg-page hover:bg-gray-200 text-ink text-base font-semibold flex items-center justify-center gap-2.5"
           >
             {running ? <Pause size={18} fill="currentColor" aria-hidden="true" /> : <Play size={18} fill="currentColor" aria-hidden="true" />}
             {running ? 'Pause' : 'Resume'}
           </button>
-          <button
-            type="button"
-            onClick={onStop}
-            className="h-14 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-base font-semibold flex items-center justify-center gap-2"
-          >
+          <button type="button" onClick={onStop} className="h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-base font-semibold flex items-center justify-center gap-2.5">
             <Square size={16} fill="currentColor" aria-hidden="true" />
-            Stop &amp; save
+            Stop and save
           </button>
         </div>
       )}
 
       {onLogCredit && (
-        <button
-          type="button"
-          onClick={onLogCredit}
-          className="min-h-[44px] px-2 text-sm font-medium text-gray-600 underline underline-offset-[3px] hover:text-gray-800"
-        >
-          Log school or volunteer credit instead
+        <button type="button" onClick={onLogCredit} className="h-11 text-[15px] font-semibold text-blue-700 flex items-center justify-center gap-2.5 -mt-2">
+          <GraduationCap size={18} aria-hidden="true" />
+          Log school or volunteer time instead
         </button>
       )}
-    </section>
+    </Card>
   );
 };
 

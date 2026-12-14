@@ -29,9 +29,9 @@ export const getServiceTypeTargets = (serviceType: string) => {
 export const getServiceTypeLabel = (serviceType: string) => {
   switch (serviceType) {
     case 'auxiliary_pioneer':
-      return 'Auxiliary Pioneer';
+      return 'Auxiliary pioneer';
     case 'regular_pioneer':
-      return 'Regular Pioneer';
+      return 'Regular pioneer';
     default:
       return 'Publisher';
   }

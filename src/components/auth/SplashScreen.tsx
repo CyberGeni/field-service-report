@@ -1,89 +1,53 @@
-import React from 'react'
-import { Clock, Target, Calendar } from 'lucide-react'
+import React from 'react';
+import { CalendarCheck, Copy, Timer } from 'lucide-react';
+import { AuthShell } from './AuthParts';
 
 interface SplashScreenProps {
-  onSignIn: () => void
-  onSignUp: () => void
+  onSignIn: () => void;
+  onSignUp: () => void;
 }
 
-const SplashScreen: React.FC<SplashScreenProps> = ({ onSignIn, onSignUp }) => {
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-6">
-      <div className="max-w-md w-full">
-        {/* Logo and Title */}
-        <div className="text-center mb-12">
-          <div className="flex items-center justify-center mb-6">
-            <div className="bg-blue-600 p-4 rounded-2xl">
-              <Clock size={40} className="text-white" />
-            </div>
-          </div>
-          <h1 className="text-4xl font-bold text-gray-800 mb-3 font-libre-franklin">
-            trackah
-          </h1>
-          <p className="text-gray-600 text-lg">
-            Track your ministry hours with ease
-          </p>
-        </div>
+const PROMISES = [
+  { icon: CalendarCheck, tone: 'bg-blue-50 text-blue-600', title: 'A plan for every month', detail: 'Your target, spread over the days you go out' },
+  { icon: Timer, tone: 'bg-purple-50 text-purple-600', title: 'Log as you go', detail: 'A timer, return visits and studies in one place' },
+  { icon: Copy, tone: 'bg-emerald-50 text-emerald-600', title: 'Report in one tap', detail: 'Copy the month’s report, ready to send' }
+];
 
-        {/* Features */}
-        <div className="space-y-4 mb-12">
-          <div className="flex items-center space-x-4 bg-white/60 backdrop-blur-sm rounded-xl p-4">
-            <div className="bg-green-100 p-2 rounded-lg">
-              <Target size={20} className="text-green-600" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-gray-800">Track Goals</h3>
-              <p className="text-sm text-gray-600">Monitor monthly and yearly targets</p>
-            </div>
-          </div>
-          
-          <div className="flex items-center space-x-4 bg-white/60 backdrop-blur-sm rounded-xl p-4">
-            <div className="bg-purple-100 p-2 rounded-lg">
-              <Calendar size={20} className="text-purple-600" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-gray-800">Calendar View</h3>
-              <p className="text-sm text-gray-600">Visualize your service schedule</p>
-            </div>
-          </div>
-          
-          <div className="flex items-center space-x-4 bg-white/60 backdrop-blur-sm rounded-xl p-4">
-            <div className="bg-blue-100 p-2 rounded-lg">
-              <Clock size={20} className="text-blue-600" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-gray-800">Time Tracking</h3>
-              <p className="text-sm text-gray-600">Built-in timer and manual entry</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="space-y-4">
-          <button
-            onClick={onSignIn}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 px-6 rounded-xl font-semibold text-lg transition-colors duration-200 transform hover:scale-[1.02]"
-          >
-            Sign In
-          </button>
-          
-          <button
-            onClick={onSignUp}
-            className="w-full bg-white hover:bg-gray-50 text-gray-800 py-4 px-6 rounded-xl font-semibold text-lg transition-colors duration-200 transform hover:scale-[1.02] border-2 border-gray-200"
-          >
-            Create Account
-          </button>
-        </div>
-
-        {/* Footer */}
-        <div className="text-center mt-8">
-          <p className="text-sm text-gray-500">
-            Secure cloud sync • Available offline
-          </p>
-        </div>
+/** Brand, what the app is for in one line, three plain promises, and the two ways in */
+const SplashScreen: React.FC<SplashScreenProps> = ({ onSignIn, onSignUp }) => (
+  <AuthShell className="pt-[max(72px,env(safe-area-inset-top))]">
+    <div className="flex flex-col gap-5">
+      <img src="/icon-192.png" alt="" width={64} height={64} className="w-16 h-16 rounded-[20px] shadow-[0_8px_20px_rgba(37,99,235,0.28)]" />
+      <div className="flex flex-col gap-3.5">
+        <h1 className="font-display text-[40px] leading-none font-bold tracking-[-0.03em] text-ink">trackah</h1>
+        <p className="text-[19px] leading-snug text-gray-700">Your ministry hours, planned for and counted, without the paperwork.</p>
       </div>
     </div>
-  )
-}
 
-export default SplashScreen
+    <ul className="mt-11 flex flex-col gap-7">
+      {PROMISES.map(({ icon: Icon, tone, title, detail }) => (
+        <li key={title} className="flex items-start gap-3.5">
+          <span className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center ${tone}`} aria-hidden="true">
+            <Icon size={20} />
+          </span>
+          <span className="flex flex-col gap-0.5">
+            <span className="text-[17px] font-semibold text-ink">{title}</span>
+            <span className="text-[15px] leading-snug text-gray-600">{detail}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+
+    <div className="mt-auto pt-10 flex flex-col gap-3.5">
+      <button onClick={onSignUp} className="h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-[17px] font-semibold">
+        Create an account
+      </button>
+      <button onClick={onSignIn} className="h-14 rounded-2xl bg-page hover:bg-gray-200 text-ink text-[17px] font-semibold">
+        I already have an account
+      </button>
+      <p className="mt-2 text-center text-sm text-gray-600">Works offline, and syncs when you’re back online</p>
+    </div>
+  </AuthShell>
+);
+
+export default SplashScreen;

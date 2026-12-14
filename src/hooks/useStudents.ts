@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
-import { Student, StudentInput, StudentVisit } from '../types';
+import { PersonLocation, Student, StudentInput, StudentVisit } from '../types';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './useAuth';
 import { useOnlineStatus } from './useOnlineStatus';
@@ -66,6 +66,22 @@ type Row = Record<string, unknown>;
 const optionalText = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() !== '' ? value : undefined;
 
+/** A stored pin, or undefined when it is missing or not a usable position. */
+const toLocation = (value: unknown): PersonLocation | undefined => {
+  if (!value || typeof value !== 'object') return undefined;
+  const pin = value as Record<string, unknown>;
+  const lat = Number(pin.lat);
+  const lng = Number(pin.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return undefined;
+  const accuracy = Number(pin.accuracy);
+  return {
+    lat,
+    lng,
+    accuracy: Number.isFinite(accuracy) && accuracy > 0 ? accuracy : undefined,
+    pinned_at: typeof pin.pinned_at === 'string' ? pin.pinned_at : ''
+  };
+};
+
 /** A row as Supabase (or an older cache) returns it, made safe to read. */
 const toStudent = (row: Row): Student => ({
   id: String(row.id),
@@ -85,6 +101,7 @@ const toStudent = (row: Row): Student => ({
   preferred_time: optionalText(row.preferred_time),
   next_visit_date: optionalText(row.next_visit_date),
   photo_path: optionalText(row.photo_path),
+  location: toLocation(row.location),
   created_at: String(row.created_at ?? ''),
   updated_at: String(row.updated_at ?? '')
 });
@@ -115,7 +132,10 @@ const studentRow = (student: Student): Row => ({
   preferred_days: student.preferred_days,
   preferred_time: student.preferred_time ?? null,
   next_visit_date: student.next_visit_date ?? null,
-  photo_path: student.photo_path ?? null
+  photo_path: student.photo_path ?? null,
+  // Only sent once a pin has been dropped (or removed), so saving people keeps
+  // working on a database that has not had the location column added yet
+  ...(student.location !== undefined ? { location: student.location } : {})
 });
 
 const visitRow = (visit: StudentVisit): Row => ({

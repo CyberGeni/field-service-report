@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { TimerState } from '../types';
+import { toPreachingActivity } from '../utils/activityTypes';
+import { reportTimer } from '../utils/notifications';
 
 const TIMER_STORAGE_KEY = 'fieldService_timer';
 
@@ -25,7 +27,7 @@ export const useTimer = () => {
         const parsed = JSON.parse(savedTimer);
         // State saved before serviceType existed has no type to restore
         const serviceType: TimerState['serviceType'] =
-          parsed.serviceType === 'cart' ? 'cart' : DEFAULT_SERVICE_TYPE;
+          toPreachingActivity(parsed.serviceType);
         // If timer was running, calculate current total time
         if (parsed.isRunning && !parsed.isPaused && parsed.startTime) {
           const now = Date.now();
@@ -51,6 +53,14 @@ export const useTimer = () => {
   useEffect(() => {
     localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(timerState));
   }, [timerState]);
+
+  // The server reminds about a timer left running, so it needs to know when this one
+  // started: the moment the time on it began, counting time before any pause
+  const runningSince =
+    timerState.isRunning && !timerState.isPaused && timerState.startTime ? timerState.startTime - timerState.pausedTime : null;
+  useEffect(() => {
+    void reportTimer(runningSince);
+  }, [runningSince]);
 
   useEffect(() => {
     if (timerState.isRunning && !timerState.isPaused && timerState.startTime) {

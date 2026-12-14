@@ -6,9 +6,12 @@ import {
   CalendarClock,
   ChevronRight,
   Clock,
-  Edit,
   GraduationCap,
+  Map as MapIcon,
   MapPin,
+  Move,
+  NotebookPen,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -32,7 +35,10 @@ import { PersonAvatar, PersonPhoto, PhotoField } from './people/PersonBits';
 import { useToast } from './ui/toast';
 import Dialog from './ui/Dialog';
 import Segmented from './ui/Segmented';
+import PinMap from './ui/PinMap';
+import { directionsUrl, dropPinHere, PinError, PIN_ERROR_TEXT } from '../utils/location';
 import { dur, ease, spring } from '../lib/motion';
+import { PageHeader } from './ui/Card';
 
 // Read as local calendar days: `new Date('2026-11-26')` is UTC midnight, which west
 // of UTC is still the 25th and would print as the day before
@@ -67,18 +73,13 @@ const DeleteConfirmModal: React.FC<{ person: Student | null; onClose: () => void
     <Dialog open={person !== null} onClose={onClose} role="alertdialog" labelledBy="delete-title" className="max-w-sm p-6">
       {shown && (
         <>
-        <div className="flex items-center gap-3 mb-4">
-          <div className="bg-red-100 p-2 rounded-lg">
-            <Trash2 size={20} className="text-red-600" />
-          </div>
-          <h3 id="delete-title" className="text-lg font-semibold text-gray-800">Delete {kindLabel(shown.status).toLowerCase()}</h3>
-        </div>
-        <p className="text-gray-600 mb-6">
-          Delete <strong>{shown.name}</strong> and every visit recorded with them? This cannot be undone.
+        <h3 id="delete-title" className="font-display text-xl font-bold text-ink mb-2">Delete {shown.name}?</h3>
+        <p className="text-[15px] text-gray-600 mb-6 leading-snug">
+          Their details, pin and every visit recorded with them go too. This can’t be undone.
         </p>
         <div className="flex gap-3">
-          <button onClick={onClose} className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 h-12 rounded-xl font-semibold">Cancel</button>
-          <button onClick={onConfirm} className="flex-1 bg-red-600 hover:bg-red-700 text-white h-12 rounded-xl font-semibold">Delete</button>
+          <button onClick={onClose} className="flex-1 bg-page hover:bg-gray-200 text-ink h-12 rounded-control font-semibold">Cancel</button>
+          <button onClick={onConfirm} className="flex-1 bg-red-600 hover:bg-red-700 text-white h-12 rounded-control font-semibold">Delete</button>
         </div>
         </>
       )}
@@ -98,11 +99,11 @@ interface PersonDetailsProps {
 }
 
 const InfoRow: React.FC<{ icon: React.ReactNode; label: string; children: React.ReactNode }> = ({ icon, label, children }) => (
-  <div className="flex items-start gap-3">
-    <span className="text-gray-500 mt-0.5 flex-shrink-0">{icon}</span>
-    <span className="flex flex-col gap-0.5 min-w-0">
-      <span className="text-[13px] font-semibold text-gray-500">{label}</span>
-      <span className="text-[15px] text-gray-800 break-words">{children}</span>
+  <div className="min-h-[56px] px-[18px] py-3.5 flex items-center gap-3.5">
+    <span className="w-9 h-9 shrink-0 rounded-chip bg-page text-gray-600 flex items-center justify-center" aria-hidden="true">{icon}</span>
+    <span className="flex-1 min-w-0 flex flex-col gap-px">
+      <span className="text-[13px] text-gray-600">{label}</span>
+      <span className="text-base text-ink leading-snug break-words whitespace-pre-line">{children}</span>
     </span>
   </div>
 );
@@ -150,127 +151,203 @@ const PersonDetails: React.FC<PersonDetailsProps> = ({ person, onBack, onEdit, o
     }
   };
 
+  // Moving the pin: drag the map, then keep or cancel; or drop a new one from here
+  const [moving, setMoving] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const pin = person.location ?? null;
+  const savePin = async (next: Student['location']) => {
+    await updateStudent(person.id, { location: next }, { silent: true });
+    setMoving(null);
+  };
+  const dropPin = async () => {
+    setLocating(true);
+    try {
+      await savePin(await dropPinHere());
+      addToast({ type: 'success', title: 'Pin dropped', description: `${person.name}’s door is on the map` });
+    } catch (reason) {
+      addToast({ type: 'error', title: 'No pin dropped', description: PIN_ERROR_TEXT[(reason as PinError) in PIN_ERROR_TEXT ? (reason as PinError) : 'unavailable'] });
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const lastVisitNote = theirVisits[0];
+
   return (
-    <div className="space-y-4 -mt-4">
-      <div className="flex items-center justify-between -mx-2">
-        <button onClick={onBack} aria-label="Back to people" className="w-11 h-11 flex items-center justify-center rounded-xl text-gray-700 hover:bg-gray-200">
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center justify-between -mx-2 pt-1">
+        <button onClick={onBack} aria-label="Back to people" className="w-11 h-11 flex items-center justify-center rounded-full text-gray-700 hover:bg-gray-200">
           <ArrowLeft size={22} />
         </button>
-        <span className="flex">
-          <button onClick={onEdit} aria-label={`Edit ${person.name}`} className="w-11 h-11 flex items-center justify-center rounded-xl text-blue-700 hover:bg-blue-50">
-            <Edit size={20} />
-          </button>
-          <button onClick={onDelete} aria-label={`Delete ${person.name}`} className="w-11 h-11 flex items-center justify-center rounded-xl text-red-600 hover:bg-red-50">
-            <Trash2 size={20} />
-          </button>
-        </span>
+        <button onClick={onDelete} aria-label={`Delete ${person.name}`} className="w-11 h-11 flex items-center justify-center rounded-full text-red-600 hover:bg-red-50">
+          <Trash2 size={20} />
+        </button>
       </div>
 
-      <div className="flex items-center gap-2.5 px-1">
+      <div className="flex items-start gap-3.5 px-1 -mt-2">
         <PersonAvatar status={person.status} size="lg" />
-        <div className="min-w-0 flex flex-col gap-1 items-start">
-          <h1 className="text-[26px] leading-tight font-bold text-gray-800 font-libre-franklin break-words">{person.name}</h1>
-          <span className={`text-[13px] font-semibold px-2.5 py-0.5 rounded-full ${isStudy ? 'text-purple-700 bg-purple-100' : 'text-blue-700 bg-blue-100'}`}>
-            {kindLabel(person.status)}
+        <div className="min-w-0 flex flex-col gap-0.5 pt-1">
+          <h1 className="font-display text-[26px] leading-tight font-bold tracking-[-0.02em] text-ink break-words">{person.name}</h1>
+          <span className="text-sm text-gray-600">
+            {kindLabel(person.status)} · met {formatDayMonth(person.date_met)}
+            {since && ` · last seen ${since}`}
           </span>
         </div>
       </div>
 
-      <section className="bg-white rounded-2xl p-4 space-y-3.5 shadow-sm">
-        {dueBox && (
-          <p className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[15px] font-semibold ${dueBox.tone}`}>
-            <CalendarClock size={18} className="flex-shrink-0" aria-hidden="true" />
-            {dueBox.text}
-          </p>
-        )}
-        <div className={`grid gap-2 ${isStudy ? 'grid-cols-1' : 'grid-cols-2'}`}>
-          <button onClick={onRecordVisit} className="h-12 rounded-2xl bg-green-600 hover:bg-green-700 text-white font-semibold flex items-center justify-center gap-2">
-            <Plus size={18} />
-            Record visit
-          </button>
-          {/* The step this whole feature exists for: a return visit who starts studying
-              keeps their history rather than being re-entered */}
-          {!isStudy && (
-            <button onClick={startStudy} className="h-12 rounded-2xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 font-semibold flex items-center justify-center gap-2">
-              <GraduationCap size={18} />
-              Start a study
-            </button>
-          )}
-        </div>
-      </section>
+      {/* What to do and when, first */}
+      {dueBox && (
+        <p className={`min-h-[44px] px-3 py-2.5 rounded-xl flex items-center gap-3 text-[15px] font-semibold ${dueBox.tone}`}>
+          <CalendarClock size={18} className="shrink-0" aria-hidden="true" />
+          {dueBox.text}
+        </p>
+      )}
 
-      <section className="bg-white rounded-2xl p-4 space-y-4 shadow-sm">
-        {person.photo_path && <PersonPhoto path={person.photo_path} className="w-full h-44 rounded-xl" />}
-        <PhotoField
-          path={person.photo_path}
-          pending={null}
-          variant={person.photo_path ? 'actions' : 'full'}
-          onPick={takePhoto}
-          onRemove={() => removePhoto(person.id)}
-        />
-        <InfoRow icon={<MapPin size={18} />} label="Where">
-          {person.address || <span className="text-gray-500">No address yet</span>}
-        </InfoRow>
-        {availability && <InfoRow icon={<Clock size={18} />} label="Usually home">{availability}</InfoRow>}
+      <div className="grid grid-cols-[104px_1fr] gap-3">
+        <button onClick={onEdit} className="h-[52px] rounded-control border border-gray-300 bg-white text-gray-800 font-semibold flex items-center justify-center gap-1.5 hover:bg-gray-50">
+          <Pencil size={18} aria-hidden="true" />
+          Edit
+        </button>
+        <button onClick={onRecordVisit} className="h-[52px] rounded-control bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center justify-center gap-2.5">
+          <Plus size={20} aria-hidden="true" />
+          Log a visit
+        </button>
+      </div>
+
+      {/* The details, one row each; the building photo and the pin sit with the address they help you find */}
+      <section aria-label="Details" className="bg-white border border-hair rounded-list shadow-card overflow-hidden divide-y divide-gray-100">
+        <div>
+          <div className="min-h-[72px] pl-[18px] pr-3 py-3.5 flex items-center gap-3.5">
+            <span className="w-9 h-9 shrink-0 rounded-chip bg-page text-gray-600 flex items-center justify-center" aria-hidden="true">
+              <MapPin size={18} />
+            </span>
+            <span className="flex-1 min-w-0 flex flex-col gap-px">
+              <span className="text-base font-semibold text-ink break-words">{person.address || (pin ? 'Pinned on the map' : 'No address yet')}</span>
+              {availability && <span className="text-sm text-gray-600">{availability}</span>}
+            </span>
+            {person.photo_path && <PersonPhoto path={person.photo_path} className="w-[52px] h-[52px] rounded-xl shrink-0" />}
+          </div>
+
+          <div className="pl-[18px] pr-3 pb-3.5 flex flex-col gap-2.5">
+            {pin ? (
+              <>
+                {moving ? (
+                  <PinMap location={moving} height={168} onMove={setMoving} badge="Drag the map to move the pin" className="rounded-control border border-gray-200" />
+                ) : (
+                  <PinMap
+                    location={pin}
+                    height={128}
+                    badge={`Pinned ${new Date(pin.pinned_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`}
+                    badgePosition="bottom"
+                    className="rounded-control border border-gray-200"
+                  />
+                )}
+                {moving ? (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button type="button" onClick={() => setMoving(null)} className="h-11 rounded-xl bg-page hover:bg-gray-200 text-ink text-[15px] font-semibold">
+                      Cancel
+                    </button>
+                    <button type="button" onClick={() => savePin({ ...pin, ...moving, accuracy: undefined })} className="h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[15px] font-semibold">
+                      Save pin
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <a
+                      href={directionsUrl(pin)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="h-11 rounded-xl border border-gray-300 bg-white text-gray-800 text-[15px] font-semibold flex items-center justify-center gap-2 hover:bg-gray-50"
+                    >
+                      <MapIcon size={18} aria-hidden="true" />
+                      Directions
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setMoving({ lat: pin.lat, lng: pin.lng })}
+                      className="h-11 rounded-xl border border-gray-300 bg-white text-gray-800 text-[15px] font-semibold flex items-center justify-center gap-2 hover:bg-gray-50"
+                    >
+                      <Move size={18} aria-hidden="true" />
+                      Move pin
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={dropPin}
+                disabled={locating}
+                className="h-11 rounded-xl border border-dashed border-blue-300 bg-blue-50 text-blue-700 text-[15px] font-semibold flex items-center justify-center gap-2 disabled:cursor-wait"
+              >
+                <MapPin size={18} aria-hidden="true" />
+                {locating ? 'Finding where you are…' : 'Drop a pin where I am'}
+              </button>
+            )}
+            <PhotoField
+              path={person.photo_path}
+              pending={null}
+              variant={person.photo_path ? 'actions' : 'full'}
+              onPick={takePhoto}
+              onRemove={() => removePhoto(person.id)}
+            />
+          </div>
+        </div>
+
         {person.publication_left && (
-          <InfoRow icon={<BookOpen size={18} />} label={isStudy ? 'Studying' : 'Publication left with them'}>
+          <InfoRow icon={<BookOpen size={18} />} label={isStudy ? 'Studying' : 'Left with them'}>
             {person.publication_left}
           </InfoRow>
         )}
         {person.place_stopped && (
           <InfoRow icon={<BookOpen size={18} />} label={isStudy ? 'Up to' : 'Last covered'}>{person.place_stopped}</InfoRow>
         )}
-        <div className="grid grid-cols-2 gap-3 pt-3.5 border-t border-gray-100">
-          <span className="flex flex-col gap-0.5">
-            <span className="text-[13px] font-semibold text-gray-500">Met</span>
-            <span className="text-[15px] text-gray-800">{formatDayMonth(person.date_met)}</span>
-          </span>
-          <span className="flex flex-col gap-0.5">
-            <span className="text-[13px] font-semibold text-gray-500">Last visit</span>
-            <span className="text-[15px] text-gray-800">{person.last_visit_date ? formatDayMonth(person.last_visit_date) : 'Not yet'}</span>
-            {since && <span className="text-[13px] text-gray-500">{since}</span>}
-          </span>
-        </div>
+        {!availability && person.preferred_time && (
+          <InfoRow icon={<Clock size={18} />} label="Best time">{person.preferred_time}</InfoRow>
+        )}
+        {person.last_study_notes && (
+          <InfoRow icon={<NotebookPen size={18} />} label="Notes">{person.last_study_notes}</InfoRow>
+        )}
       </section>
 
-      {person.last_study_notes && (
-        <section className="bg-white rounded-2xl p-4 space-y-2 shadow-sm">
-          <h2 className="text-[17px] font-semibold text-gray-800 font-libre-franklin">Latest notes</h2>
-          <p className="text-[15px] leading-[22px] text-gray-700 whitespace-pre-line">{person.last_study_notes}</p>
-        </section>
-      )}
-
-      <section className="bg-white rounded-2xl p-4 shadow-sm">
-        <h2 className="text-[17px] font-semibold text-gray-800 font-libre-franklin mb-2">Visits</h2>
-        <ul>
-          {theirVisits.map((visit, index) => (
-            <li key={visit.id} className="border-b border-gray-100">
-              <button onClick={() => onEditVisit(visit)} className="w-full text-left flex gap-3 py-2.5 hover:bg-gray-50 rounded-lg">
-                <span className={`w-2.5 h-2.5 mt-1.5 rounded-full flex-shrink-0 ${index === 0 ? 'bg-blue-600' : 'bg-gray-300'}`} aria-hidden="true" />
-                <span className="flex-1 min-w-0 flex flex-col gap-1">
-                  <span className="flex justify-between gap-2">
-                    <span className="text-[15px] font-semibold text-gray-800">{formatVisitDate(visit.visit_date)}</span>
-                    <span className="text-[13px] text-gray-500 flex-shrink-0">{visit.is_study ? 'Bible study' : 'Return visit'}</span>
+      {/* Every visit, newest first */}
+      <section aria-labelledby="visits-title" className="flex flex-col gap-3.5 px-1">
+        <h2 id="visits-title" className="text-[13px] font-bold uppercase tracking-[0.04em] text-gray-600">Visits</h2>
+        <ol className="flex flex-col">
+          {theirVisits.map(visit => (
+            <li key={visit.id}>
+              <button onClick={() => onEditVisit(visit)} className="w-full text-left flex gap-3.5 pb-3.5 rounded-lg hover:bg-white/60 active:!scale-100">
+                <span className="flex flex-col items-center self-stretch" aria-hidden="true">
+                  <span className={`w-2.5 h-2.5 mt-1.5 rounded-full ${visit === lastVisitNote ? 'bg-blue-600' : 'bg-blue-300'}`} />
+                  <span className="flex-1 w-0.5 mt-1 bg-gray-200" />
+                </span>
+                <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+                  <span className="text-[15px] font-semibold text-ink">
+                    {formatVisitDate(visit.visit_date)}
+                    {visit.is_study !== isStudy && <span className="font-normal text-gray-600"> · {visit.is_study ? 'Bible study' : 'return visit'}</span>}
                   </span>
                   {(visit.place_stopped || visit.notes) && (
-                    <span className="text-sm leading-5 text-gray-600 whitespace-pre-line">
-                      {[visit.place_stopped, visit.notes].filter(Boolean).join(' · ')}
-                    </span>
+                    <span className="text-sm leading-snug text-gray-600 whitespace-pre-line">{[visit.place_stopped, visit.notes].filter(Boolean).join(' · ')}</span>
                   )}
                 </span>
               </button>
             </li>
           ))}
-          {/* Where the history starts */}
-          <li className="flex gap-3 py-2.5">
-            <span className="w-2.5 h-2.5 mt-1.5 rounded-full flex-shrink-0 bg-gray-300" aria-hidden="true" />
-            <span className="flex-1 flex justify-between gap-2">
-              <span className="text-[15px] font-semibold text-gray-800">{formatVisitDate(person.date_met)}</span>
-              <span className="text-[13px] text-gray-500">First met</span>
-            </span>
+          <li className="flex gap-3.5">
+            <span className="w-2.5 h-2.5 mt-1.5 rounded-full bg-blue-300 shrink-0" aria-hidden="true" />
+            <span className="text-[15px] font-semibold text-ink">{formatVisitDate(person.date_met)} · first met</span>
           </li>
-        </ul>
+        </ol>
       </section>
+
+      {/* The step this whole feature exists for: a return visit who starts studying
+          keeps their history rather than being re-entered */}
+      {!isStudy && (
+        <button onClick={startStudy} className="h-11 text-[15px] font-semibold text-purple-700 flex items-center justify-center gap-2.5">
+          <GraduationCap size={18} aria-hidden="true" />
+          Start a Bible study
+        </button>
+      )}
     </div>
   );
 };
@@ -330,6 +407,13 @@ const PeopleTab: React.FC<PeopleTabProps> = ({ openPersonId, onOpenPersonHandled
     )
     .sort((a, b) => urgency(a).localeCompare(urgency(b)) || a.name.localeCompare(b.name));
 
+  // Grouped by what to do next: who's due first, the rest after
+  const isDue = (person: Student) => Boolean(getDueReason(person, today));
+  const groups = [
+    { title: segment === 'study' ? 'Due' : 'To visit', people: shown.filter(isDue) },
+    { title: shown.some(isDue) ? 'Later' : segment === 'study' ? 'Bible studies' : 'Return visits', people: shown.filter(person => !isDue(person)) }
+  ].filter(group => group.people.length > 0);
+
   const confirmDelete = async () => {
     if (!toDelete) return;
     await deleteStudent(toDelete.id);
@@ -339,9 +423,9 @@ const PeopleTab: React.FC<PeopleTabProps> = ({ openPersonId, onOpenPersonHandled
 
   if (loading) {
     return (
-      <div className="text-center py-8">
-        <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-gray-600">Loading people...</p>
+      <div className="text-center py-16" role="status">
+        <div className="w-10 h-10 border-[3px] border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" aria-hidden="true" />
+        <p className="text-gray-600">Loading people…</p>
       </div>
     );
   }
@@ -354,7 +438,7 @@ const PeopleTab: React.FC<PeopleTabProps> = ({ openPersonId, onOpenPersonHandled
   };
 
   return (
-    <div className="space-y-4">
+    <div>
       {selected ? (
         <motion.div key={`person-${selected.id}`} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: dur.slow, ease }}>
         <PersonDetails
@@ -367,11 +451,21 @@ const PeopleTab: React.FC<PeopleTabProps> = ({ openPersonId, onOpenPersonHandled
         />
         </motion.div>
       ) : (
-        <motion.div key="people-list" className="space-y-4" initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: dur.slow, ease }}>
-          <div className="pt-2 space-y-1">
-            <h1 className="text-[28px] font-bold text-gray-800 font-libre-franklin tracking-tight">People</h1>
-            <p className="text-[15px] text-gray-600">Return visits and Bible studies</p>
-          </div>
+        <motion.div key="people-list" className="flex flex-col gap-6" initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: dur.slow, ease }}>
+          <PageHeader
+            eyebrow="Return visits and studies"
+            title="People"
+            className="items-end"
+            action={
+              <button
+                onClick={() => setSheet({ person: null })}
+                className="h-11 pl-3 pr-4 rounded-control bg-blue-600 hover:bg-blue-700 text-white text-[15px] font-semibold flex items-center gap-1.5"
+              >
+                <Plus size={20} aria-hidden="true" />
+                Add
+              </button>
+            }
+          />
 
           <Segmented<PersonStatus>
             label="Show"
@@ -382,7 +476,7 @@ const PeopleTab: React.FC<PeopleTabProps> = ({ openPersonId, onOpenPersonHandled
               value: status,
               label: (
                 <>
-                  {status === 'study' ? 'Studies' : 'Return visits'}
+                  {status === 'study' ? 'Bible studies' : 'Return visits'}
                   {/* In its own pill, so the count never reads as part of the label */}
                   <span
                     className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-xs font-bold inline-flex items-center justify-center tabular-nums transition-colors ${
@@ -396,96 +490,76 @@ const PeopleTab: React.FC<PeopleTabProps> = ({ openPersonId, onOpenPersonHandled
             }))}
           />
 
-          <div className="flex gap-2">
-            <div className="flex-1 relative">
-              <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
-              <input
-                type="search"
-                aria-label="Search people"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search name, place or notes"
-                className="w-full h-12 pl-10 pr-3 bg-white rounded-2xl border border-gray-300 text-base focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-            <button
-              onClick={() => setSheet({ person: null })}
-              className="bg-blue-600 hover:bg-blue-700 text-white h-12 px-4 rounded-2xl font-semibold flex items-center gap-1.5"
-            >
-              <Plus size={20} />
-              Add
-            </button>
-          </div>
+          <label className="relative block">
+            <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search people"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Search names, places or notes"
+              className="w-full h-12 pl-[42px] pr-3.5 bg-white rounded-control border border-gray-200 text-base text-ink placeholder:text-gray-500 focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10"
+            />
+          </label>
 
           {shown.length > 0 ? (
-            <ul className="space-y-3">
-              <AnimatePresence initial={false} mode="popLayout">
-              {shown.map(person => {
-                const status = getPersonStatus(person, today);
-                const bookLine =
-                  person.status === 'study' && person.place_stopped
-                    ? [person.publication_left, person.place_stopped].filter(Boolean).join(' · ')
-                    : person.publication_left;
-                return (
-                  <motion.li
-                    key={person.id}
-                    layout
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.98, transition: { duration: dur.fast } }}
-                    transition={spring}
-                  >
-                    <button
-                      onClick={() => setSelectedId(person.id)}
-                      className="w-full text-left bg-white rounded-2xl p-4 flex flex-col gap-3.5 shadow-sm hover:shadow-md transition-shadow"
-                    >
-                      <span className="flex items-center gap-3 w-full">
-                        <PersonAvatar status={person.status} />
-                        <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-                          <span className="text-base font-semibold text-gray-800 truncate">{person.name}</span>
-                          <span className={`text-sm truncate ${statusToneClass(status.tone)}`}>{status.text}</span>
-                        </span>
-                        <ChevronRight size={20} className="text-gray-400 flex-shrink-0" aria-hidden="true" />
-                      </span>
-                      <span className="ml-8 pt-3 border-t border-gray-100 flex flex-col gap-2">
-                        {person.address && (
-                          <span className="flex items-start gap-2 text-sm leading-5 text-gray-700">
-                            <MapPin size={16} className="text-gray-500 mt-0.5 flex-shrink-0" aria-hidden="true" />
-                            {person.address}
-                          </span>
-                        )}
-                        {bookLine && (
-                          <span className="flex items-start gap-2 text-sm leading-5 text-gray-700">
-                            <BookOpen size={16} className="text-gray-500 mt-0.5 flex-shrink-0" aria-hidden="true" />
-                            {bookLine}
-                          </span>
-                        )}
-                        <span className="text-[13px] text-gray-500">{lastLine(person)}</span>
-                      </span>
-                    </button>
-                  </motion.li>
-                );
-              })}
-              </AnimatePresence>
-            </ul>
+            groups.map(group => (
+              <section key={group.title} className="flex flex-col gap-3">
+                <h2 className="px-2 text-[13px] font-bold uppercase tracking-[0.04em] text-gray-600">{group.title}</h2>
+                <ul className="bg-white border border-hair rounded-list overflow-hidden divide-y divide-gray-100">
+                  <AnimatePresence initial={false} mode="popLayout">
+                    {group.people.map(person => {
+                      const status = getPersonStatus(person, today);
+                      const meta = [person.address, person.status === 'study' ? person.place_stopped : person.publication_left && `left ${person.publication_left.toLowerCase()}`]
+                        .filter(Boolean)
+                        .join(' · ') || lastLine(person);
+                      return (
+                        <motion.li
+                          key={person.id}
+                          layout
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0, transition: { duration: dur.fast } }}
+                          transition={spring}
+                        >
+                          <button
+                            onClick={() => setSelectedId(person.id)}
+                            className="w-full min-h-[84px] pl-[18px] pr-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-gray-50 active:!scale-100"
+                          >
+                            <PersonAvatar status={person.status} />
+                            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+                              <span className="text-base font-semibold text-ink truncate">{person.name}</span>
+                              <span className={`text-sm truncate ${statusToneClass(status.tone)}`}>{status.text}</span>
+                              <span className="text-[13px] text-gray-600 truncate">{meta}</span>
+                            </span>
+                            {person.location && <MapPin size={16} className="shrink-0 text-gray-400" aria-label="Has a pin" />}
+                            <ChevronRight size={18} className="shrink-0 text-gray-400" aria-hidden="true" />
+                          </button>
+                        </motion.li>
+                      );
+                    })}
+                  </AnimatePresence>
+                </ul>
+              </section>
+            ))
           ) : (
-            <div className="bg-white rounded-2xl p-8 text-center shadow-sm">
-              <Users size={48} className="mx-auto mb-4 text-gray-400" aria-hidden="true" />
+            <div className="bg-white border border-hair rounded-card shadow-card p-8 text-center">
+              <Users size={40} className="mx-auto mb-4 text-gray-400" aria-hidden="true" />
               {query ? (
                 <>
-                  <h3 className="text-lg font-semibold text-gray-700 mb-2">Nobody matches “{search}”</h3>
-                  <button onClick={() => setSearch('')} className="text-blue-700 font-semibold">Clear search</button>
+                  <h3 className="text-lg font-semibold text-ink mb-2">Nobody matches “{search}”</h3>
+                  <button onClick={() => setSearch('')} className="h-11 text-blue-700 font-semibold">Clear search</button>
                 </>
               ) : segment === 'study' ? (
                 <>
-                  <h3 className="text-lg font-semibold text-gray-700 mb-2">No Bible studies yet</h3>
-                  <p className="text-gray-600">Add one here, or open a return visit and tap “Start a study”.</p>
+                  <h3 className="text-lg font-semibold text-ink mb-2">No Bible studies yet</h3>
+                  <p className="text-gray-600">Add one here, or open a return visit and tap “Start a Bible study”.</p>
                 </>
               ) : (
                 <>
-                  <h3 className="text-lg font-semibold text-gray-700 mb-2">No return visits yet</h3>
-                  <p className="text-gray-600 mb-4">Add people you meet in the ministry who you want to see again.</p>
-                  <button onClick={() => setSheet({ person: null })} className="bg-blue-600 hover:bg-blue-700 text-white px-6 h-12 rounded-2xl font-semibold">
+                  <h3 className="text-lg font-semibold text-ink mb-2">No return visits yet</h3>
+                  <p className="text-gray-600 mb-5">Add people you meet in the ministry who you want to see again.</p>
+                  <button onClick={() => setSheet({ person: null })} className="bg-blue-600 hover:bg-blue-700 text-white px-6 h-12 rounded-control font-semibold">
                     Add a return visit
                   </button>
                 </>

@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
-import { User, Camera, AlertCircle, CheckCircle, HardHat } from 'lucide-react'
-import { getServiceTypeLabel, getServiceTypeDescription } from '../utils/serviceTypes'
+import { Camera, HardHat, UserRound } from 'lucide-react'
+import Switch from './ui/Switch'
+import { fieldClass } from './ui/Button'
+import { AuthAlert, AuthShell } from './auth/AuthParts'
 import { getErrorMessage } from '../utils/errors'
 
 interface ProfileSetupProps {
@@ -30,13 +32,13 @@ const ProfileSetup: React.FC<ProfileSetupProps> = ({ onComplete, onUploadAvatar,
 
     // Validate file type
     if (!file.type.startsWith('image/')) {
-      setError('Please select an image file')
+      setError('That file isn’t a photo. Please pick an image.')
       return
     }
 
     // Validate file size (max 5MB)
     if (file.size > 5 * 1024 * 1024) {
-      setError('Image must be less than 5MB')
+      setError('That photo is over 5MB. Please pick a smaller one.')
       return
     }
 
@@ -51,7 +53,7 @@ const ProfileSetup: React.FC<ProfileSetupProps> = ({ onComplete, onUploadAvatar,
       
       if (uploadError) {
         console.error('Avatar upload failed:', uploadError)
-        setError('Failed to upload avatar: ' + uploadError.message)
+        setError('That photo couldn’t be uploaded. You can add one later in Settings.')
         // Create a preview URL so user can still see their selection
         const previewUrl = URL.createObjectURL(file)
         setAvatarUrl(previewUrl)
@@ -63,7 +65,7 @@ const ProfileSetup: React.FC<ProfileSetupProps> = ({ onComplete, onUploadAvatar,
       }
     } catch (err: unknown) {
       console.error('Avatar upload error:', err)
-      setError('Failed to upload avatar')
+      setError('That photo couldn’t be uploaded. You can add one later in Settings.')
       // Create a preview URL so user can still see their selection
       const previewUrl = URL.createObjectURL(file)
       setAvatarUrl(previewUrl)
@@ -86,7 +88,7 @@ const ProfileSetup: React.FC<ProfileSetupProps> = ({ onComplete, onUploadAvatar,
     e.preventDefault()
     
     if (!name.trim()) {
-      setError('Name is required')
+      setError('Add your name so the app knows what to call you.')
       return
     }
 
@@ -103,204 +105,109 @@ const ProfileSetup: React.FC<ProfileSetupProps> = ({ onComplete, onUploadAvatar,
         is_volunteer: isVolunteer
       })
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to create profile'))
+      setError(getErrorMessage(err, 'Your profile couldn’t be saved. Please try again.'))
     }
   }
 
+  const types: { value: typeof serviceType; title: string; detail: string }[] = [
+    { value: 'publisher', title: 'Publisher', detail: 'No hour requirement; set your own goal' },
+    { value: 'auxiliary_pioneer', title: 'Auxiliary pioneer', detail: '30h a month · 360h a year' },
+    { value: 'regular_pioneer', title: 'Regular pioneer', detail: '50h a month · 600h a year' }
+  ]
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-6">
-      <div className="max-w-md w-full">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="flex items-center justify-center mb-6">
-            <div className="bg-blue-600 p-4 rounded-2xl">
-              <User size={40} className="text-white" />
-            </div>
-          </div>
-          <h1 className="text-3xl font-bold text-gray-800 mb-3 font-libre-franklin">
-            Set Up Your Profile
-          </h1>
-          <p className="text-gray-600 text-lg">
-            Let's personalize your field service experience
-          </p>
+    <AuthShell className="pt-[max(48px,env(safe-area-inset-top))]">
+      <div className="flex flex-col gap-3">
+        <h1 className="font-display text-[30px] leading-tight font-bold tracking-[-0.02em] text-ink">Set up your profile</h1>
+        <p className="text-[17px] leading-snug text-gray-600">This sets your targets. You can change it any time in Settings.</p>
+      </div>
+
+      <form onSubmit={handleSubmit} noValidate className="mt-7 flex flex-col gap-[26px]">
+        {error && <AuthAlert>{error}</AuthAlert>}
+
+        {/* Photo and name side by side: the photo is optional, so it doesn't lead */}
+        <div className="flex items-end gap-3.5">
+          <label className="relative w-[72px] h-[72px] shrink-0 cursor-pointer" aria-label="Add a profile photo">
+            <span className="w-full h-full rounded-full bg-blue-50 text-blue-600 flex items-center justify-center overflow-hidden">
+              {avatarUrl && !imageError ? (
+                <img src={avatarUrl} alt="" className="w-full h-full object-cover" onError={handleImageError} onLoad={handleImageLoad} />
+              ) : (
+                <UserRound size={30} aria-hidden="true" />
+              )}
+            </span>
+            {uploading && (
+              <span className="absolute inset-0 rounded-full bg-gray-900/50 flex items-center justify-center" aria-hidden="true">
+                <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              </span>
+            )}
+            <span className="absolute -right-0.5 -bottom-0.5 w-7 h-7 rounded-full bg-blue-600 text-white border-[3px] border-white flex items-center justify-center" aria-hidden="true">
+              <Camera size={13} />
+            </span>
+            <input type="file" accept="image/*" onChange={handleAvatarChange} disabled={uploading || loading} className="sr-only" />
+          </label>
+          <label className="flex-1 min-w-0 flex flex-col gap-3">
+            <span className="text-sm font-semibold text-gray-700">What should we call you?</span>
+            <input
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder="Your name"
+              autoComplete="given-name"
+              disabled={loading}
+              className={fieldClass(false)}
+            />
+          </label>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Error */}
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-center space-x-3">
-              <AlertCircle size={20} className="text-red-500 flex-shrink-0" />
-              <p className="text-red-700 text-sm">{error}</p>
-            </div>
-          )}
-
-          {/* Avatar Upload */}
-          <div className="text-center">
-            <div className="relative inline-block">
-              <div className="w-24 h-24 rounded-full bg-gray-200 flex items-center justify-center overflow-hidden">
-                {avatarUrl && !imageError ? (
-                  <img
-                    src={avatarUrl}
-                    alt="Profile"
-                    className="w-full h-full object-cover"
-                    onError={handleImageError}
-                    onLoad={handleImageLoad}
-                  />
-                ) : (
-                  <User size={32} className="text-gray-400" />
-                )}
-              </div>
-              <label className="absolute bottom-0 right-0 bg-blue-600 hover:bg-blue-700 text-white p-2 rounded-full cursor-pointer transition-colors">
-                <Camera size={16} />
+        {/* Service type: the targets each one brings */}
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-2.5 text-sm font-semibold text-gray-700">How do you serve?</legend>
+          {types.map(option => {
+            const chosen = serviceType === option.value
+            return (
+              <label
+                key={option.value}
+                className={`min-h-[72px] px-[18px] py-4 rounded-2xl flex items-center gap-3.5 cursor-pointer transition-colors ${
+                  chosen ? 'border-2 border-blue-600 bg-blue-50' : 'border border-gray-200 bg-white hover:bg-gray-50'
+                }`}
+              >
+                <span className="flex-1 flex flex-col gap-0.5">
+                  <span className="text-base font-semibold text-ink">{option.title}</span>
+                  <span className={`text-sm ${chosen ? 'text-blue-800' : 'text-gray-600'}`}>{option.detail}</span>
+                </span>
                 <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleAvatarChange}
-                  className="hidden"
-                  disabled={loading || uploading}
+                  type="radio"
+                  name="serviceType"
+                  value={option.value}
+                  checked={chosen}
+                  onChange={() => setServiceType(option.value)}
+                  disabled={loading}
+                  className="w-[22px] h-[22px] accent-blue-600"
                 />
               </label>
-              {uploading && (
-                <div className="absolute inset-0 bg-black bg-opacity-50 rounded-full flex items-center justify-center">
-                  <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                </div>
-              )}
-              {uploadSuccess && (
-                <div className="absolute -top-2 -right-2 bg-green-500 text-white rounded-full p-1">
-                  <CheckCircle size={16} />
-                </div>
-              )}
-            </div>
-            <p className="text-sm text-gray-500 mt-2">
-              Click the camera icon to upload a profile picture
-            </p>
-            {uploading && (
-              <p className="text-sm text-blue-600 mt-1">Uploading...</p>
-            )}
-            {uploadSuccess && (
-              <p className="text-sm text-green-600 mt-1">✓ Avatar uploaded successfully</p>
-            )}
-            {imageError && avatarUrl && (
-              <p className="text-sm text-red-600 mt-1">Failed to load image preview</p>
-            )}
-          </div>
+            )
+          })}
+        </fieldset>
 
-          {/* Name */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              What should we call you?
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full p-3 bg-white rounded-xl border-2 border-gray-200 focus:border-blue-500 focus:outline-none transition-colors"
-              placeholder="Enter your name"
-              disabled={loading || uploading}
-              required
-            />
-          </div>
+        <div className="p-[18px] border border-gray-200 rounded-2xl flex items-center gap-3.5">
+          <span className="w-9 h-9 shrink-0 rounded-chip bg-emerald-50 text-emerald-600 flex items-center justify-center" aria-hidden="true">
+            <HardHat size={18} />
+          </span>
+          <span className="flex-1 flex flex-col gap-0.5">
+            <span id="setup-volunteer" className="text-base font-semibold text-ink">I do volunteer work</span>
+            <span className="text-sm leading-snug text-gray-600">LDC, building or relief work that earns hour credit</span>
+          </span>
+          <Switch checked={isVolunteer} onChange={setIsVolunteer} labelledBy="setup-volunteer" disabled={loading} />
+        </div>
 
-          {/* Service Type */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-3">
-              What describes you best?
-            </label>
-            <div className="space-y-3">
-              {[
-                { value: 'publisher', label: 'Publisher' },
-                { value: 'auxiliary_pioneer', label: 'Auxiliary Pioneer' },
-                { value: 'regular_pioneer', label: 'Regular Pioneer' }
-              ].map((option) => (
-                <label
-                  key={option.value}
-                  className={`block p-4 rounded-xl border-2 cursor-pointer transition-all ${
-                    serviceType === option.value
-                      ? 'border-blue-500 bg-blue-50'
-                      : 'border-gray-200 bg-white hover:border-gray-300'
-                  }`}
-                >
-                  <div className="flex items-center space-x-3">
-                    <input
-                      type="radio"
-                      name="serviceType"
-                      value={option.value}
-                      checked={serviceType === option.value}
-                      onChange={(e) =>
-                        setServiceType(
-                          e.target.value as 'publisher' | 'auxiliary_pioneer' | 'regular_pioneer'
-                        )
-                      }
-                      className="w-4 h-4 text-blue-600 border-gray-300 focus:ring-blue-500"
-                      disabled={loading || uploading}
-                    />
-                    <div>
-                      <div className="font-medium text-gray-800">
-                        {getServiceTypeLabel(option.value)}
-                      </div>
-                      <div className="text-sm text-gray-600">
-                        {getServiceTypeDescription(option.value)}
-                      </div>
-                    </div>
-                  </div>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          {/* Volunteer status - opt-in, since most publishers hold no volunteer
-              assignment and would only be shown a way to log hours they will
-              never be given. */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-3">
-              Do you do volunteer work?
-            </label>
-            <label
-              className={`flex items-start space-x-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${
-                isVolunteer
-                  ? 'border-emerald-500 bg-emerald-50'
-                  : 'border-gray-200 bg-white hover:border-gray-300'
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={isVolunteer}
-                onChange={(e) => setIsVolunteer(e.target.checked)}
-                className="mt-0.5 w-4 h-4 text-emerald-600 border-gray-300 rounded focus:ring-emerald-500"
-                disabled={loading || uploading}
-              />
-              <div>
-                <div className="flex items-center space-x-2 font-medium text-gray-800">
-                  <HardHat size={16} className="text-emerald-600" />
-                  <span>I do volunteer work</span>
-                </div>
-                <div className="text-sm text-gray-600">
-                  LDC, regional building, disaster relief and similar assignments
-                  that award hour credits. You can turn this on later in Settings.
-                </div>
-              </div>
-            </label>
-          </div>
-
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={loading || uploading || !name.trim()}
-            className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white py-4 px-6 rounded-xl font-semibold transition-colors duration-200 flex items-center justify-center space-x-2"
-          >
-            {loading || uploading ? (
-              <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            ) : (
-              <>
-                <User size={20} />
-                <span>Complete Setup</span>
-              </>
-            )}
-          </button>
-        </form>
-      </div>
-    </div>
+        <button
+          type="submit"
+          disabled={loading || uploading || !name.trim()}
+          className="mt-1.5 h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-[17px] font-semibold flex items-center justify-center"
+        >
+          {loading ? <span className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" aria-label="Saving" /> : 'Get started'}
+        </button>
+      </form>
+    </AuthShell>
   )
 }
 
