@@ -44,6 +44,69 @@ export const hoursByType = (records: ServiceRecord[]): Record<ServiceActivity, n
   return { h2h: byType.h2h / 60, cart: byType.cart / 60, phone: byType.phone / 60, volunteer: byType.volunteer / 60, school: byType.school / 60 };
 };
 
+/** The monthly and yearly targets: a pioneer's requirement, anyone else's own goal. */
+const getTargets = (settings: Settings, profile?: Profile | null) =>
+  profile?.service_type && hasHourRequirement(profile.service_type)
+    ? getServiceTypeTargets(profile.service_type)
+    : { monthlyTarget: settings.monthlyTarget, yearlyTarget: settings.yearlyTarget };
+
+/**
+ * What the month in progress has to carry: its even share of what the service year
+ * still needs as the month began.
+ *
+ * The bare monthly requirement is the wrong figure once the year has run behind (or
+ * ahead). Those hours have to land somewhere, and the months still to come are
+ * already planned against this same share - so without it the month being worked
+ * would be the one month that never carried any of the backlog, pushing it on and on
+ * until the year ran out. Only hours logged before the month count, so the target
+ * holds steady while the month itself is logged; getting ahead this month eases the
+ * months after it instead.
+ */
+const getCurrentMonthShare = (
+  records: ServiceRecord[],
+  settings: Settings,
+  month: string,
+  profile?: Profile | null
+): number => {
+  const { monthlyTarget, yearlyTarget } = getTargets(settings, profile);
+  if (!isInCurrentServiceYear(month)) return monthlyTarget;
+
+  const { start, startYear, startMonth } = getCurrentServiceYearBounds();
+  const monthStart = `${month}-01`;
+  const loggedBefore = records
+    .filter(record => record.date >= start && record.date < monthStart)
+    .reduce((sum, record) => sum + getTotalMinutes(record.hours, record.minutes) / 60, 0);
+
+  // This month and every one after it, up to the end of the service year
+  const [year, monthNum] = month.split('-').map(Number);
+  const monthsLeft = (startYear + 1 - year) * 12 + (startMonth - monthNum);
+  if (monthsLeft <= 0) return monthlyTarget;
+
+  const share = Math.max(0, yearlyTarget - loggedBefore) / monthsLeft;
+  // Whole minutes, rounded up so the shares still add up to the year
+  return Math.ceil(share * 60 - HOUR_EPSILON) / 60;
+};
+
+/**
+ * The hours a month is held to.
+ *
+ * A finished month keeps the plain monthly target - it is what the report is read
+ * against. The running month carries its share of the year (getCurrentMonthShare),
+ * and a month still to come what the year leaves for it (getFutureMonthShare), so
+ * the backlog shows up in the target of every month that can still make it up.
+ */
+export const getMonthTarget = (
+  records: ServiceRecord[],
+  settings: Settings,
+  month: string,
+  profile?: Profile | null
+): number => {
+  const current = getCurrentMonth();
+  if (month === current) return getCurrentMonthShare(records, settings, month, profile);
+  if (month > current) return getFutureMonthShare(records, settings, month, profile);
+  return getTargets(settings, profile).monthlyTarget;
+};
+
 export const calculateMonthlyStats = (
   records: ServiceRecord[],
   settings: Settings,
@@ -55,12 +118,8 @@ export const calculateMonthlyStats = (
   const minutes = splitMinutes(monthRecords);
   const totalHours = minutes.total / 60;
   
-  // Use service type targets only if the service type has requirements
-  // Otherwise, use custom settings
-  const targetHours = (profile?.service_type && hasHourRequirement(profile.service_type))
-    ? getServiceTypeTargets(profile.service_type).monthlyTarget
-    : settings.monthlyTarget;
-  
+  const targetHours = getMonthTarget(records, settings, month, profile);
+
   // Calculate expected hours by now (dynamic tracking)
   const currentDate = new Date();
   const [year, monthNum] = month.split('-').map(Number);
@@ -237,13 +296,7 @@ const getFutureMonthShare = (
   month: string,
   profile?: Profile | null
 ): number => {
-  const usesServiceTypeTargets = profile?.service_type && hasHourRequirement(profile.service_type);
-  const monthlyTarget = usesServiceTypeTargets
-    ? getServiceTypeTargets(profile!.service_type).monthlyTarget
-    : settings.monthlyTarget;
-  const yearlyTarget = usesServiceTypeTargets
-    ? getServiceTypeTargets(profile!.service_type).yearlyTarget
-    : settings.yearlyTarget;
+  const { monthlyTarget, yearlyTarget } = getTargets(settings, profile);
 
   // A month outside the running service year has no year-end to be pulled toward
   if (!isInCurrentServiceYear(month)) {

@@ -170,7 +170,7 @@ const HomeTab: React.FC<HomeTabProps> = ({
           <span className="font-display text-[46px] leading-none font-bold tracking-[-0.035em] text-ink tabular-nums">
             {formatHoursMinutesTight(monthly.totalHours)}
           </span>
-          {hasMonthlyTarget && <span className="text-lg font-medium text-gray-600">of {Math.round(monthly.targetHours)}h</span>}
+          {hasMonthlyTarget && <span className="text-lg font-medium text-gray-600">of {formatHoursMinutesTight(monthly.targetHours)}</span>}
         </div>
         {hasMonthlyTarget ? (
           <>

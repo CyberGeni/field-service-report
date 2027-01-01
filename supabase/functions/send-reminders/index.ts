@@ -219,11 +219,28 @@ interface UserData {
   overrides: Override[];
   monthPlan: { month: string; days: { date: string; hours: number }[] } | null;
   target: number;
+  yearlyTarget: number;
   people: Person[];
   records: { date: string; hours: number; minutes: number }[];
   submittedMonths: Set<string>;
   trackingStart: string | null;
 }
+
+// The month's target as the app works it out: its even share of what the service
+// year (September to August) still needed when the month began, so a year run behind
+// shows up in this month's pace rather than being left for later months.
+const monthTarget = (data: UserData, year: number, month: number): number => {
+  if (data.yearlyTarget <= 0) return data.target;
+  const startYear = month >= 9 ? year : year - 1;
+  const start = `${startYear}-09-01`;
+  const monthStart = `${monthKey(year, month)}-01`;
+  const loggedBefore = data.records
+    .filter(r => r.date >= start && r.date < monthStart)
+    .reduce((sum, r) => sum + (r.hours ?? 0) + (r.minutes ?? 0) / 60, 0);
+  const monthsLeft = (startYear + 1 - year) * 12 + (9 - month);
+  if (monthsLeft <= 0) return data.target;
+  return Math.ceil((Math.max(0, data.yearlyTarget - loggedBefore) / monthsLeft) * 60 - 1e-6) / 60;
+};
 
 const remindersFor = (sub: Subscription, prefs: Required<Prefs>, data: UserData, now: Date): Pending[] => {
   const local = localTime(sub.timezone || 'UTC', now);
@@ -325,21 +342,22 @@ const remindersFor = (sub: Subscription, prefs: Required<Prefs>, data: UserData,
   }
 
   // Sunday evening, when the month is behind
-  if (prefs.behind && data.target > 0 && local.weekday === 0 && local.minutes >= 18 * 60 && local.minutes < 21 * 60) {
+  const target = monthTarget(data, local.year, local.month);
+  if (prefs.behind && target > 0 && local.weekday === 0 && local.minutes >= 18 * 60 && local.minutes < 21 * 60) {
     const daysInMonth = new Date(Date.UTC(local.year, local.month, 0)).getUTCDate();
     const logged = data.records
       .filter(r => r.date.startsWith(thisMonth))
       .reduce((sum, r) => sum + (r.hours ?? 0) + (r.minutes ?? 0) / 60, 0);
-    const expected = (data.target * local.day) / daysInMonth;
+    const expected = (target * local.day) / daysInMonth;
     const deficit = expected - logged;
-    if (deficit >= 0.5 && logged < data.target) {
+    if (deficit >= 0.5 && logged < target) {
       const left = daysInMonth - local.day;
       out.push({
         kind: 'behind',
         period: local.date,
         payload: {
           title: `${formatHours(deficit)} behind for ${MONTHS[local.month - 1]}`,
-          body: `${formatHours(logged)} of ${data.target}h so far, with ${left} ${left === 1 ? 'day' : 'days'} to go.`,
+          body: `${formatHours(logged)} of ${formatHours(target)} so far, with ${left} ${left === 1 ? 'day' : 'days'} to go.`,
           tag: 'behind',
           url: '/'
         }
@@ -440,10 +458,14 @@ Deno.serve(async request => {
   const summary = { phones: active.length, sent: 0, skippedQuiet: 0, removed: 0, failed: 0, planned: [] as unknown[] };
   if (!userIds.length) return json(summary);
 
-  // Two months of records covers last month's report and this month's pace in any zone
-  const since = new Date(now.getTime() - 70 * 86400_000).toISOString().slice(0, 10);
+  // Records back to the start of the service year (for this month's share of it), and
+  // at least two months (for last month's report) in any zone
+  const twoMonthsBack = new Date(now.getTime() - 70 * 86400_000).toISOString().slice(0, 10);
+  const yearBack = new Date(now.getTime() - 86400_000);
+  const serviceYearStart = `${yearBack.getUTCMonth() >= 8 ? yearBack.getUTCFullYear() : yearBack.getUTCFullYear() - 1}-09-01`;
+  const since = serviceYearStart < twoMonthsBack ? serviceYearStart : twoMonthsBack;
   const [settings, profiles, people, records, submissions, tracking] = await Promise.all([
-    db.from('user_settings').select('user_id, field_service_days_config, field_service_days, day_overrides, month_plan, monthly_target').in('user_id', userIds),
+    db.from('user_settings').select('user_id, field_service_days_config, field_service_days, day_overrides, month_plan, monthly_target, yearly_target').in('user_id', userIds),
     db.from('profiles').select('id, service_type').in('id', userIds),
     db.from('students').select('id, user_id, name, status, preferred_days, preferred_time, next_visit_date, last_visit_date').in('user_id', userIds),
     db.from('service_records').select('user_id, date, hours, minutes').in('user_id', userIds).gte('date', since),
@@ -460,13 +482,18 @@ Deno.serve(async request => {
     const config = Array.isArray(s?.field_service_days_config) ? (s!.field_service_days_config as FieldDay[]) : [];
     const legacy = Array.isArray(s?.field_service_days) ? (s!.field_service_days as number[]) : [];
     const fieldDays = config.length ? config : legacy.map(day => ({ day, type: 'h2h' as Activity }));
-    const target =
-      profile?.service_type === 'regular_pioneer' ? 50 : profile?.service_type === 'auxiliary_pioneer' ? 30 : Number(s?.monthly_target ?? 0);
+    const [target, yearlyTarget] =
+      profile?.service_type === 'regular_pioneer'
+        ? [50, 600]
+        : profile?.service_type === 'auxiliary_pioneer'
+          ? [30, 360]
+          : [Number(s?.monthly_target ?? 0), Number(s?.yearly_target ?? 0)];
     return {
       fieldDays,
       overrides: Array.isArray(s?.day_overrides) ? (s!.day_overrides as Override[]) : [],
       monthPlan: s?.month_plan && Array.isArray(s.month_plan.days) ? s.month_plan : null,
       target,
+      yearlyTarget,
       people: (people.data as (Person & { user_id: string })[]).filter(p => p.user_id === userId),
       records: records.data!.filter(r => r.user_id === userId),
       submittedMonths: new Set(submissions.data!.filter(r => r.user_id === userId).map(r => r.month as string)),
