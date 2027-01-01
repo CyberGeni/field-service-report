@@ -95,7 +95,7 @@ const CalendarTab: React.FC<CalendarTabProps> = ({ records, settings, profile, o
     .filter(record => record.date.startsWith(monthKey))
     .reduce((total, record) => total + record.hours + record.minutes / 60, 0);
   const monthPlanned = plan.days.reduce((total, day) => total + day.plannedHours, 0);
-  // Pioneers are held to their service type's requirement, anyone else to their own goal
+  // The requirement (or own goal), plus this month's share of any service-year backlog
   const target = calculateMonthlyStats(records, settings, monthKey, profile).targetHours;
 
   const navigateMonth = (direction: -1 | 1) => {
@@ -291,7 +291,7 @@ const CalendarTab: React.FC<CalendarTabProps> = ({ records, settings, profile, o
               </>
             )}
           </span>
-          {target > 0 && <span>of {target}h</span>}
+          {target > 0 && <span>of {formatHoursMinutesTight(target)}</span>}
         </div>
         {target > 0 && (
           <div className="h-1.5 rounded-full bg-gray-200 flex overflow-hidden" aria-hidden="true">

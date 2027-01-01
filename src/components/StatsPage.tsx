@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ServiceRecord, Profile, Settings } from '../types';
-import { hoursByType } from '../utils/calculations';
+import { getMonthTarget, hoursByType } from '../utils/calculations';
 import { getServiceTypeTargets, hasHourRequirement } from '../utils/serviceTypes';
 import { formatHoursMinutesTight, getCurrentMonth, getMonthName, parseMonthKey } from '../utils/dateUtils';
 import { getStatsYearOptions, isYearScopedPeriod, StatsPeriod, useStatsData } from '../hooks/useStatsData';
@@ -119,7 +119,7 @@ const StatsPage: React.FC<StatsPageProps> = ({ records, settings, profile, userI
       <div ref={reportRef} className="scroll-mt-4">
         <ReportCard
           report={report}
-          monthlyTarget={monthlyTarget}
+          monthlyTarget={getMonthTarget(records, settings, report.monthKey, profile)}
           byType={reportByType}
           canGoPrevious={canGoPrevious}
           canGoNext={canGoNext}

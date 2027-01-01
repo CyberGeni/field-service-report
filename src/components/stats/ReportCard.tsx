@@ -127,10 +127,10 @@ const ReportCard: React.FC<ReportCardProps> = ({
           <span className="text-[13px] text-gray-600">
             {monthlyTarget > 0
               ? inProgress
-                ? `So far, of ${monthlyTarget}h`
+                ? `So far, of ${formatHoursMinutesTight(monthlyTarget)}`
                 : report.hours >= monthlyTarget
-                  ? `Reached ${monthlyTarget}h`
-                  : `Of ${monthlyTarget}h`
+                  ? `Reached ${formatHoursMinutesTight(monthlyTarget)}`
+                  : `Of ${formatHoursMinutesTight(monthlyTarget)}`
               : inProgress
                 ? 'So far this month'
                 : 'For the month'}
