@@ -81,42 +81,34 @@ const ToastContainer: React.FC = () => {
   )
 }
 
-const ToastItem: React.FC<{ toast: Toast; onRemove: (id: string) => void }> = ({ toast, onRemove }) => {
-  const getIcon = () => {
-    switch (toast.type) {
-      case 'success':
-        return <CheckCircle size={20} className="text-green-600" />
-      case 'error':
-        return <AlertCircle size={20} className="text-red-600" />
-      case 'info':
-        return <Info size={20} className="text-blue-600" />
-    }
-  }
+const TOAST_LOOK: Record<ToastType, { icon: typeof Info; tint: string }> = {
+  success: { icon: CheckCircle, tint: 'bg-green-50 text-green-600' },
+  error: { icon: AlertCircle, tint: 'bg-red-50 text-red-600' },
+  info: { icon: Info, tint: 'bg-blue-50 text-blue-600' }
+}
 
-  const getBackgroundColor = () => {
-    switch (toast.type) {
-      case 'success':
-        return 'bg-green-50 border-green-200'
-      case 'error':
-        return 'bg-red-50 border-red-200'
-      case 'info':
-        return 'bg-blue-50 border-blue-200'
-    }
-  }
+/** A plain white surface like every other floating thing in the app: no border,
+    with the kind of message shown by its icon alone */
+const ToastItem: React.FC<{ toast: Toast; onRemove: (id: string) => void }> = ({ toast, onRemove }) => {
+  const { icon: Icon, tint } = TOAST_LOOK[toast.type]
 
   return (
-    <div className={`${getBackgroundColor()} border rounded-xl p-4 shadow-lg`}>
-      <div className="flex items-start space-x-3">
-        {getIcon()}
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-gray-900">{toast.title}</p>
+    <div role={toast.type === 'error' ? 'alert' : 'status'} className="bg-white rounded-card p-4 shadow-float">
+      <div className="flex items-start gap-3">
+        <span className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${tint}`} aria-hidden="true">
+          <Icon size={18} />
+        </span>
+        <div className="flex-1 min-w-0 pt-1">
+          <p className="text-sm font-semibold text-ink">{toast.title}</p>
           {toast.description && (
             <p className="text-sm text-gray-600 mt-1">{toast.description}</p>
           )}
         </div>
         <button
+          type="button"
           onClick={() => onRemove(toast.id)}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
+          aria-label="Dismiss"
+          className="shrink-0 -m-1 p-2 text-gray-400 hover:text-gray-600 transition-colors"
         >
           <X size={16} />
         </button>

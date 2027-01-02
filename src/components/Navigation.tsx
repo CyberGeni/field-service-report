@@ -18,10 +18,10 @@ const TABS = [
   { id: 'settings', label: 'Settings', icon: Settings }
 ];
 
-/** The tab bar floats over the page as a rounded pill, clear of the phone's home bar */
+/** The tab bar sits flush along the bottom edge, full width, and pads itself clear of the phone's home bar */
 const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange, timerRunning = false }) => (
-  <nav aria-label="Main" className="fixed bottom-0 left-0 right-0 z-40 px-3 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] pointer-events-none">
-    <div className="pointer-events-auto max-w-md mx-auto grid grid-cols-6 p-1.5 rounded-card bg-white/90 backdrop-blur-xl border border-gray-900/[0.08] shadow-float">
+  <nav aria-label="Main" className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t border-hair pb-[max(8px,env(safe-area-inset-bottom))]">
+    <div className="max-w-md mx-auto grid grid-cols-6 px-1.5 pt-1.5">
       {TABS.map(({ id, label, icon: Icon }) => {
         const active = activeTab === id;
         return (

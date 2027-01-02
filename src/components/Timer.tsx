@@ -93,16 +93,19 @@ const Timer: React.FC<TimerProps> = ({ timerState, onStart, onPause, onStop, onS
           Start
         </button>
       ) : (
-        <div className="grid grid-cols-2 gap-3">
+        // Side by side with equal halves when there is room. On a narrow phone the
+        // pause button shrinks to its icon so "Stop and save" keeps one line.
+        <div className="flex gap-3">
           <button
             type="button"
             onClick={running ? onPause : onStart}
-            className="h-14 rounded-2xl bg-page hover:bg-gray-200 text-ink text-base font-semibold flex items-center justify-center gap-2.5"
+            aria-label={running ? 'Pause' : 'Resume'}
+            className="h-14 w-14 shrink-0 min-[380px]:w-auto min-[380px]:flex-1 rounded-2xl bg-page hover:bg-gray-200 text-ink text-base font-semibold flex items-center justify-center gap-2.5"
           >
             {running ? <Pause size={18} fill="currentColor" aria-hidden="true" /> : <Play size={18} fill="currentColor" aria-hidden="true" />}
-            {running ? 'Pause' : 'Resume'}
+            <span className="hidden min-[380px]:inline" aria-hidden="true">{running ? 'Pause' : 'Resume'}</span>
           </button>
-          <button type="button" onClick={onStop} className="h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-base font-semibold flex items-center justify-center gap-2.5">
+          <button type="button" onClick={onStop} className="h-14 flex-1 min-w-0 px-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-base font-semibold flex items-center justify-center gap-2.5 whitespace-nowrap">
             <Square size={16} fill="currentColor" aria-hidden="true" />
             Stop and save
           </button>
