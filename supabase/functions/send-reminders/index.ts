@@ -221,7 +221,7 @@ interface UserData {
   target: number;
   yearlyTarget: number;
   people: Person[];
-  records: { date: string; hours: number; minutes: number }[];
+  records: { date: string; hours: number; minutes: number; type?: string | null }[];
   submittedMonths: Set<string>;
   trackingStart: string | null;
 }
@@ -240,6 +240,23 @@ const monthTarget = (data: UserData, year: number, month: number): number => {
   const monthsLeft = (startYear + 1 - year) * 12 + (9 - month);
   if (monthsLeft <= 0) return data.target;
   return Math.ceil((Math.max(0, data.yearlyTarget - loggedBefore) / monthsLeft) * 60 - 1e-6) / 60;
+};
+
+// Credits are hours on the report but say nothing about whether a field day was worked
+const CREDIT_TYPES = new Set(['volunteer', 'school']);
+
+// Whether a field day of the month, up to and including `throughDay`, went by with
+// no field service logged on it. A day taken off is not a field day.
+const missedFieldDay = (data: UserData, year: number, month: number, throughDay: number): boolean => {
+  const worked = new Set(data.records.filter(r => !CREDIT_TYPES.has(r.type ?? '')).map(r => r.date));
+  for (let day = 1; day <= throughDay; day++) {
+    const date = `${monthKey(year, month)}-${String(day).padStart(2, '0')}`;
+    const override = data.overrides.find(o => o.date === date);
+    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+    const isFieldDay = override ? override.kind !== 'off' : data.fieldDays.some(d => d.day === weekday);
+    if (isFieldDay && !worked.has(date)) return true;
+  }
+  return false;
 };
 
 const remindersFor = (sub: Subscription, prefs: Required<Prefs>, data: UserData, now: Date): Pending[] => {
@@ -350,7 +367,10 @@ const remindersFor = (sub: Subscription, prefs: Required<Prefs>, data: UserData,
       .reduce((sum, r) => sum + (r.hours ?? 0) + (r.minutes ?? 0) / 60, 0);
     const expected = (target * local.day) / daysInMonth;
     const deficit = expected - logged;
-    if (deficit >= 0.5 && logged < target) {
+    // Only when a field day this month has gone by with nothing preached on it: with
+    // every day so far worked, the days ahead are the ones the month is planned on,
+    // and the app does not call that behind either
+    if (deficit >= 0.5 && logged < target && missedFieldDay(data, local.year, local.month, local.day)) {
       const left = daysInMonth - local.day;
       out.push({
         kind: 'behind',
@@ -468,7 +488,7 @@ Deno.serve(async request => {
     db.from('user_settings').select('user_id, field_service_days_config, field_service_days, day_overrides, month_plan, monthly_target, yearly_target').in('user_id', userIds),
     db.from('profiles').select('id, service_type').in('id', userIds),
     db.from('students').select('id, user_id, name, status, preferred_days, preferred_time, next_visit_date, last_visit_date').in('user_id', userIds),
-    db.from('service_records').select('user_id, date, hours, minutes').in('user_id', userIds).gte('date', since),
+    db.from('service_records').select('user_id, date, hours, minutes, type').in('user_id', userIds).gte('date', since),
     db.from('report_submissions').select('user_id, month').in('user_id', userIds),
     db.from('report_tracking').select('user_id, start_month').in('user_id', userIds)
   ]);

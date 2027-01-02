@@ -112,9 +112,9 @@ const HomeTab: React.FC<HomeTabProps> = ({
     : metTarget
       ? { tone: 'good', text: `${monthWord}’s target met` }
       : monthly.deficit > 1 / 60
-        ? { tone: 'behind', text: `${formatHoursMinutesTight(monthly.deficit)} behind schedule` }
+        ? { tone: 'behind', text: `${formatHoursMinutesTight(monthly.deficit)} behind your plan` }
         : monthly.surplus > 1 / 60
-          ? { tone: 'good', text: `${formatHoursMinutesTight(monthly.surplus)} ahead of schedule` }
+          ? { tone: 'good', text: `${formatHoursMinutesTight(monthly.surplus)} ahead of your plan` }
           : { tone: 'good', text: 'On schedule' };
   const creditParts = [
     monthly.volunteerHours > 0 ? `${formatHoursMinutesTight(monthly.volunteerHours)} volunteer` : null,
@@ -184,6 +184,13 @@ const HomeTab: React.FC<HomeTabProps> = ({
               )}
               {creditParts.length > 0 && <span className="text-gray-600 text-right">Includes {creditParts.join(', ')}</span>}
             </div>
+            {/* Behind is measured against where the plan had the month by today, not the
+                whole target, so say what that figure is or the two read as clashing */}
+            {status?.tone === 'behind' && (
+              <p className="-mt-2 text-sm text-gray-600">
+                Your plan had {formatHoursMinutesTight(monthly.expectedHoursByNow)} done by today.
+              </p>
+            )}
           </>
         ) : (
           <p className="text-sm text-gray-600">

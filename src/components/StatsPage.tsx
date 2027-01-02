@@ -31,7 +31,8 @@ const PERIODS: { value: StatsPeriod; label: string }[] = [
 /**
  * The month's report first - it is what this page is opened for - then how the
  * chosen period is going: four headline figures, hours by month against the target,
- * and every month as a tile. The chart and the tiles both open a month's report.
+ * and every month as a tile. A tile opens that month's report; a column of the chart
+ * shows the month's figures under the chart, with a link up to its report.
  */
 const StatsPage: React.FC<StatsPageProps> = ({ records, settings, profile, userId }) => {
   const [period, setPeriod] = useState<StatsPeriod>('serviceYear');
@@ -185,9 +186,9 @@ const StatsPage: React.FC<StatsPageProps> = ({ records, settings, profile, userI
       <section aria-labelledby="chart-title" className="bg-white border border-hair rounded-card shadow-card px-5 pt-6 pb-5 flex flex-col gap-6">
         <div className="flex items-baseline justify-between gap-2.5">
           <h2 id="chart-title" className="font-display text-lg font-semibold text-ink">Hours by month</h2>
-          <span className="text-[13px] text-gray-600">Tap a month</span>
+          <span className="text-[13px] text-gray-600">Tap a month for its hours</span>
         </div>
-        <MonthChart data={data} selectedMonth={report.monthKey} onSelectMonth={openMonth} monthlyTarget={monthlyTarget} />
+        <MonthChart data={data} selectedMonth={report.monthKey} onOpenReport={openMonth} monthlyTarget={monthlyTarget} />
       </section>
 
       {data.length > 0 && (

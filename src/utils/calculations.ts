@@ -120,22 +120,30 @@ export const calculateMonthlyStats = (
   
   const targetHours = getMonthTarget(records, settings, month, profile);
 
-  // Calculate expected hours by now (dynamic tracking)
-  const currentDate = new Date();
-  const [year, monthNum] = month.split('-').map(Number);
-  const monthEnd = new Date(year, monthNum, 0);
-  const daysInMonth = monthEnd.getDate();
-  const currentDay = currentDate.getMonth() === monthNum - 1 && currentDate.getFullYear() === year 
-    ? Math.min(currentDate.getDate(), daysInMonth)
-    : daysInMonth;
-  
-  const progressThroughMonth = currentDay / daysInMonth;
-  const expectedHoursByNow = targetHours * progressThroughMonth;
-  
-  const isOnTrack = totalHours >= expectedHoursByNow;
-  const deficit = Math.max(0, expectedHoursByNow - totalHours);
+  // Where the month should stand by now. Going by the plan when there is one, so a
+  // month whose field days come late is not called behind before any of them came
+  const pace = getPlannedPace(records, settings, month, targetHours);
+
+  let expectedHoursByNow: number;
+  let deficit: number;
+  if (pace) {
+    expectedHoursByNow = Math.min(targetHours, pace.dueByNow);
+    deficit = pace.missedPlannedDay ? Math.max(0, expectedHoursByNow - totalHours) : 0;
+  } else {
+    // No field days to go by: a straight line through the month
+    const currentDate = new Date();
+    const [year, monthNum] = month.split('-').map(Number);
+    const daysInMonth = new Date(year, monthNum, 0).getDate();
+    const currentDay = currentDate.getMonth() === monthNum - 1 && currentDate.getFullYear() === year
+      ? Math.min(currentDate.getDate(), daysInMonth)
+      : daysInMonth;
+    expectedHoursByNow = targetHours * (currentDay / daysInMonth);
+    deficit = Math.max(0, expectedHoursByNow - totalHours);
+  }
+
+  const isOnTrack = deficit <= HOUR_EPSILON;
   const surplus = Math.max(0, totalHours - expectedHoursByNow);
-  
+
   return {
     totalHours,
     preachingHours: minutes.preaching / 60,
@@ -464,6 +472,125 @@ const stretchDays = (candidates: PlanCandidate[], planned: Map<string, number>, 
   return Math.max(0, remaining);
 };
 
+const monthDate = (year: number, monthNum: number, day: number) =>
+  `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+/**
+ * The field days of a month from `startDay` on that the plan may call on: the usual
+ * week with one-off changes applied, less any date in `skipDates`.
+ */
+const collectCandidates = (
+  settings: Settings,
+  year: number,
+  monthNum: number,
+  startDay: number,
+  skipDates: Set<string> = new Set()
+): PlanCandidate[] => {
+  const daysInMonth = new Date(year, monthNum, 0).getDate();
+  const candidates: PlanCandidate[] = [];
+
+  for (let day = startDay; day <= daysInMonth; day++) {
+    // Built from the parts rather than a Date so the day cannot shift timezone
+    const dateString = monthDate(year, monthNum, day);
+    if (skipDates.has(dateString)) continue;
+
+    // A day marked off drops out here, and its hours fall to the days that are left;
+    // a one-off extra day comes in here as a day like any other
+    const fieldDay = getFieldDayOn(settings, dateString);
+    if (!fieldDay) continue;
+
+    candidates.push({
+      date: dateString,
+      dayName: DAY_NAMES[new Date(year, monthNum - 1, day).getDay()],
+      type: fieldDay.type,
+      potentialHours: fieldDay.potentialHours,
+      maxExtraHours: fieldDay.maxExtraHours,
+      isPriority: fieldDay.isPriority,
+      isOneOff: fieldDay.source === 'override',
+      note: fieldDay.note
+    });
+  }
+
+  return candidates;
+};
+
+/**
+ * Share `hoursNeeded` over the candidate days: priority days carry the month, the rest
+ * are only called on for what is left over, and when every day at its usual time is
+ * still short the days are stretched.
+ */
+const layOutDays = (candidates: PlanCandidate[], hoursNeeded: number, frontLoad: boolean): FieldServicePlanDay[] => {
+  const toPlanDay = (candidate: PlanCandidate, plannedHours: number): FieldServicePlanDay => ({
+    ...candidate,
+    plannedHours,
+    isMaxed: plannedHours >= candidate.potentialHours - HOUR_EPSILON
+  });
+
+  const fill = (group: PlanCandidate[], hours: number) => (frontLoad ? taperDays(group, hours) : fillDays(group, hours));
+  const priorityFirst = fill(candidates.filter(candidate => candidate.isPriority), hoursNeeded);
+  const fallback = fill(
+    candidates.filter(candidate => !candidate.isPriority),
+    hoursNeeded - priorityFirst.hoursPlaced
+  );
+
+  let days = [...priorityFirst.days, ...fallback.days].sort((a, b) => a.date.localeCompare(b.date));
+
+  // Every day at its usual time and still short: stretch them
+  const gap = hoursNeeded - priorityFirst.hoursPlaced - fallback.hoursPlaced;
+  if (gap > HOUR_EPSILON) {
+    const planned = new Map(days.map(day => [day.date, day.plannedHours]));
+    stretchDays(candidates, planned, gap);
+    days = candidates
+      .filter(candidate => (planned.get(candidate.date) ?? 0) > HOUR_EPSILON)
+      .map(candidate => toPlanDay(candidate, planned.get(candidate.date)!));
+  }
+
+  return days;
+};
+
+/** The first day of the running month the plan still looks ahead to: today, or tomorrow once it is evening. */
+const getPlanStartDay = (today: Date): number =>
+  today.getHours() >= PLAN_DAY_CUTOFF_HOUR ? today.getDate() + 1 : today.getDate();
+
+/**
+ * Where the running month should stand by now, going by the user's own field days
+ * rather than by the calendar.
+ *
+ * A straight line through the month calls someone behind on the 10th when their field
+ * days are all in the second half - they have missed nothing. So the month is laid out
+ * as it would have been planned on the 1st, over every field day, and what that plan
+ * put on the days already gone by is what is due. The user is only behind when one of
+ * those days went by with nothing preached on it; hours a worked day came up short
+ * are simply carried by the days ahead, as the live plan already does.
+ *
+ * Null when the month has no field days to plan against, or is not the running month.
+ */
+const getPlannedPace = (
+  records: ServiceRecord[],
+  settings: Settings,
+  month: string,
+  targetHours: number
+): { dueByNow: number; missedPlannedDay: boolean } | null => {
+  const [year, monthNum] = month.split('-').map(Number);
+  const today = new Date();
+  if (today.getFullYear() !== year || today.getMonth() + 1 !== monthNum) return null;
+
+  const candidates = collectCandidates(settings, year, monthNum, 1);
+  if (candidates.length === 0) return null;
+
+  const planned = layOutDays(candidates, targetHours, Boolean(settings.frontLoad));
+  const cutoff = monthDate(year, monthNum, getPlanStartDay(today));
+  const worked = new Set(
+    records.filter(r => r.date.startsWith(month) && isPreachingActivity(r.type)).map(r => r.date)
+  );
+
+  const gone = planned.filter(day => day.date < cutoff);
+  return {
+    dueByNow: gone.reduce((sum, day) => sum + day.plannedHours, 0),
+    missedPlannedDay: gone.some(day => !worked.has(day.date))
+  };
+};
+
 interface BuiltPlan {
   plan: FieldServicePlan;
   // A front-loaded plan freshly laid out for the running month, to be kept so it
@@ -506,12 +633,10 @@ const buildPlan = (
 
   if (hoursNeeded <= 0) return { plan: emptyPlan, toSave: null };
 
-  const daysInMonth = new Date(year, monthNum, 0).getDate();
-
   let startDay: number;
   if (isCurrentMonth) {
     // Past 6pm today is effectively spent, so the plan picks up tomorrow
-    startDay = today.getHours() >= PLAN_DAY_CUTOFF_HOUR ? today.getDate() + 1 : today.getDate();
+    startDay = getPlanStartDay(today);
   } else if (isPastMonth) {
     return { plan: emptyPlan, toSave: null }; // nothing left to plan in a month already over
   } else {
@@ -524,31 +649,8 @@ const buildPlan = (
     records.filter(r => r.date.startsWith(month) && isPreachingActivity(r.type)).map(r => r.date)
   );
 
-  const monthPad = String(monthNum).padStart(2, '0');
-  const dateOf = (day: number) => `${year}-${monthPad}-${String(day).padStart(2, '0')}`;
-  const candidates: PlanCandidate[] = [];
-
-  for (let day = startDay; day <= daysInMonth; day++) {
-    // Built from the parts rather than a Date so the day cannot shift timezone
-    const dateString = dateOf(day);
-    if (workedDates.has(dateString)) continue;
-
-    // A day marked off drops out here, and its hours fall to the days that are left;
-    // a one-off extra day comes in here as a day like any other
-    const fieldDay = getFieldDayOn(settings, dateString);
-    if (!fieldDay) continue;
-
-    candidates.push({
-      date: dateString,
-      dayName: DAY_NAMES[new Date(year, monthNum - 1, day).getDay()],
-      type: fieldDay.type,
-      potentialHours: fieldDay.potentialHours,
-      maxExtraHours: fieldDay.maxExtraHours,
-      isPriority: fieldDay.isPriority,
-      isOneOff: fieldDay.source === 'override',
-      note: fieldDay.note
-    });
-  }
+  const dateOf = (day: number) => monthDate(year, monthNum, day);
+  const candidates = collectCandidates(settings, year, monthNum, startDay, workedDates);
 
   const totalCapacity = candidates.reduce((sum, candidate) => sum + candidate.potentialHours, 0);
   const stretchCapacity = candidates.reduce(
@@ -594,26 +696,7 @@ const buildPlan = (
     }
   }
 
-  // Priority days carry the month; the rest are only called on for what is left over
-  const fill = (group: PlanCandidate[], hours: number) =>
-    settings.frontLoad ? taperDays(group, hours) : fillDays(group, hours);
-  const priorityFirst = fill(candidates.filter(candidate => candidate.isPriority), hoursNeeded);
-  const fallback = fill(
-    candidates.filter(candidate => !candidate.isPriority),
-    hoursNeeded - priorityFirst.hoursPlaced
-  );
-
-  let days = [...priorityFirst.days, ...fallback.days].sort((a, b) => a.date.localeCompare(b.date));
-
-  // Every day at its usual time and still short: stretch them
-  const gap = hoursNeeded - priorityFirst.hoursPlaced - fallback.hoursPlaced;
-  if (gap > HOUR_EPSILON) {
-    const planned = new Map(days.map(day => [day.date, day.plannedHours]));
-    stretchDays(candidates, planned, gap);
-    days = candidates
-      .filter(candidate => (planned.get(candidate.date) ?? 0) > HOUR_EPSILON)
-      .map(candidate => toPlanDay(candidate, planned.get(candidate.date)!));
-  }
+  const days = layOutDays(candidates, hoursNeeded, Boolean(settings.frontLoad));
 
   return {
     plan: withSummary(days),
