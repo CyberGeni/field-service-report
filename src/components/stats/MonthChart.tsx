@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { MonthlyStatPoint } from '../../hooks/useStatsData';
 import { formatHoursMinutesShort, formatHoursMinutesTight, getMonthName, parseMonthKey } from '../../utils/dateUtils';
@@ -7,9 +7,10 @@ import { kindColour, kindLabel, STAT_KINDS } from './kinds';
 
 interface MonthChartProps {
   data: MonthlyStatPoint[];
-  // The month open in the report: drawn in full colour, the rest held back
+  // The month open in the report: drawn in full colour until a column is tapped
   selectedMonth: string;
-  onSelectMonth: (monthKey: string) => void;
+  // Opens a month in the report card at the top of the page
+  onOpenReport: (monthKey: string) => void;
   monthlyTarget: number;
 }
 
@@ -18,11 +19,17 @@ const MIN_SLOT = 24;
 
 /**
  * Hours for each month of the period, stacked by kind, against a dashed target line.
- * Tapping a column opens that month's report. The key under it doubles as the
- * period's totals, so it answers "where did my time go".
+ * The key under it gives the period's totals, so it answers "where did my time go";
+ * tapping a column turns the key to that month's figures, right where the user is
+ * looking, rather than sending them back up the page. Tapping it again goes back to
+ * the period.
  */
-const MonthChart: React.FC<MonthChartProps> = ({ data, selectedMonth, onSelectMonth, monthlyTarget }) => {
+const MonthChart: React.FC<MonthChartProps> = ({ data, selectedMonth, onOpenReport, monthlyTarget }) => {
   const scroller = useRef<HTMLDivElement>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  // A month the new period no longer holds goes back to the period's totals
+  const pickedPoint = picked ? data.find(point => point.month === picked) ?? null : null;
+  const highlighted = pickedPoint?.month ?? selectedMonth;
 
   const top = Math.max(monthlyTarget * 1.2, ...data.map(point => point.hours), 1);
   const toPx = (hours: number) => Math.round((hours / top) * PLOT);
@@ -34,13 +41,14 @@ const MonthChart: React.FC<MonthChartProps> = ({ data, selectedMonth, onSelectMo
     const box = scroller.current;
     const selected = box?.querySelector<HTMLElement>('[data-selected="true"]');
     if (box && selected) box.scrollLeft = selected.offsetLeft - box.clientWidth / 2;
-  }, [data.length, selectedMonth]);
+  }, [data.length, selectedMonth]); // not on a tap: the column tapped is already in view
 
   if (data.length === 0) {
     return <p className="text-sm text-gray-600 text-center py-10">Nothing logged in this period yet.</p>;
   }
 
-  const totals = STAT_KINDS.map(kind => ({ kind, hours: data.reduce((sum, point) => sum + point.byType[kind], 0) })).filter(row => row.hours > 0);
+  const shown = pickedPoint ? [pickedPoint] : data;
+  const totals = STAT_KINDS.map(kind => ({ kind, hours: shown.reduce((sum, point) => sum + point.byType[kind], 0) })).filter(row => row.hours > 0);
   const grand = totals.reduce((sum, row) => sum + row.hours, 0);
 
   return (
@@ -57,7 +65,7 @@ const MonthChart: React.FC<MonthChartProps> = ({ data, selectedMonth, onSelectMo
           )}
           <div className="absolute inset-x-0 bottom-0 grid gap-1.5 items-end" style={{ gridTemplateColumns: `repeat(${data.length}, minmax(${MIN_SLOT - 6}px, 1fr))`, height: PLOT + 30 }}>
             {data.map(point => {
-              const selected = point.month === selectedMonth;
+              const selected = point.month === highlighted;
               const { month, year } = parseMonthKey(point.month);
               const name = getMonthName(point.month);
               const parts = STAT_KINDS.filter(kind => point.byType[kind] > 0).reverse();
@@ -66,8 +74,8 @@ const MonthChart: React.FC<MonthChartProps> = ({ data, selectedMonth, onSelectMo
                   key={point.month}
                   type="button"
                   data-selected={selected}
-                  onClick={() => onSelectMonth(point.month)}
-                  aria-pressed={selected}
+                  onClick={() => setPicked(pickedPoint?.month === point.month ? null : point.month)}
+                  aria-pressed={pickedPoint?.month === point.month}
                   aria-label={`${name}: ${formatHoursMinutesShort(point.hours)}, ${point.studies} ${point.studies === 1 ? 'study' : 'studies'}`}
                   className="h-full flex flex-col justify-end items-center gap-2 active:!scale-100"
                 >
@@ -99,7 +107,23 @@ const MonthChart: React.FC<MonthChartProps> = ({ data, selectedMonth, onSelectMo
         </div>
       </div>
 
-      {totals.length > 0 && (
+      {pickedPoint && (
+        <div className="-mb-3 flex items-center justify-between gap-3" aria-live="polite">
+          <span className="text-[15px] font-semibold text-ink">
+            {getMonthName(pickedPoint.month)}
+            <span className="font-normal text-gray-600">
+              {' · '}
+              {formatHoursMinutesTight(pickedPoint.hours)}
+              {pickedPoint.studies > 0 && `, ${pickedPoint.studies} ${pickedPoint.studies === 1 ? 'study' : 'studies'}`}
+            </span>
+          </span>
+          <button type="button" onClick={() => onOpenReport(pickedPoint.month)} className="shrink-0 min-h-[36px] text-sm font-semibold text-blue-700">
+            See report
+          </button>
+        </div>
+      )}
+
+      {totals.length > 0 ? (
         <div className="flex flex-col border-t border-gray-100 pt-1.5">
           {totals.map(({ kind, hours }) => (
             <div key={kind} className="min-h-[36px] flex items-center gap-3 text-[15px] text-gray-800">
@@ -110,6 +134,8 @@ const MonthChart: React.FC<MonthChartProps> = ({ data, selectedMonth, onSelectMo
             </div>
           ))}
         </div>
+      ) : (
+        pickedPoint && <p className="border-t border-gray-100 pt-3 text-sm text-gray-600">Nothing logged this month.</p>
       )}
     </div>
   );
