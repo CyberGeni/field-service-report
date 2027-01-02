@@ -4,6 +4,7 @@ import BottomSheet from '../ui/BottomSheet';
 import Button from '../ui/Button';
 import { useToast } from '../ui/toast';
 import { markAsked, turnOnNotifications } from '../../utils/notifications';
+import { track } from '../../lib/analytics';
 
 interface NotifyAskProps {
   open: boolean;
@@ -26,6 +27,7 @@ const NotifyAsk: React.FC<NotifyAskProps> = ({ open, onClose }) => {
   const { addToast } = useToast();
 
   const close = () => {
+    if (open) track('reminders_answered', { result: 'not_now' });
     markAsked();
     onClose();
   };
@@ -34,6 +36,7 @@ const NotifyAsk: React.FC<NotifyAskProps> = ({ open, onClose }) => {
     setBusy(true);
     const result = await turnOnNotifications();
     setBusy(false);
+    track('reminders_answered', { result });
     markAsked();
     if (result === 'on') {
       addToast({ type: 'success', title: 'Reminders on', description: 'Change them any time in Settings' });

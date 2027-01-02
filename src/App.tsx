@@ -26,6 +26,7 @@ import { useProfile } from './hooks/useProfile';
 import { hasHourRequirement } from './utils/serviceTypes';
 import { getMonthPlanToSave } from './utils/calculations';
 import { usePlanClock } from './hooks/usePlanClock';
+import { identifyUser, track } from './lib/analytics';
 
 type AuthView = 'splash' | 'signin' | 'signup' | 'forgot-password';
 
@@ -53,6 +54,18 @@ function App() {
   const { profile, loading: profileLoading, createProfile, updateProfile, uploadAvatar, getDefaultTargets } = useProfile(user);
   const { isSubmitted, markSubmitted, getCarryoverInto, trackingStartMonth } =
     useReportSubmissions(user?.id);
+
+  // Events belong to the account by its id alone; service type helps split usage
+  const userId = user?.id;
+  const serviceType = profile?.service_type;
+  useEffect(() => {
+    if (userId) identifyUser(userId, serviceType ? { service_type: serviceType } : undefined);
+  }, [userId, serviceType]);
+
+  const signedInWithProfile = Boolean(user && profile);
+  useEffect(() => {
+    if (signedInWithProfile) track('tab_viewed', { tab: activeTab });
+  }, [activeTab, signedInWithProfile]);
 
   const pendingReportMonth = getPendingReportMonth(records, isSubmitted, trackingStartMonth);
 
@@ -224,6 +237,7 @@ function App() {
       is_volunteer: boolean;
     }) => {
       await createProfile(profileData);
+      track('profile_created', { service_type: profileData.service_type, with_photo: Boolean(profileData.avatar_url) });
       
       // Only update settings with default targets for service types with requirements
       if (hasHourRequirement(profileData.service_type)) {
@@ -331,7 +345,7 @@ function App() {
           <SyncStatusBanner online={online} syncing={syncing} pendingChanges={pendingChanges} />
 
           {/* Keyed by tab so switching away from a broken screen clears the error */}
-          <ErrorBoundary key={activeTab} onReset={() => setActiveTab('home')}>
+          <ErrorBoundary key={activeTab} screen={activeTab} onReset={() => setActiveTab('home')}>
             {/* Each tab rises in as it opens. There is no exit to wait for: the new
                 screen starts at once, so switching never feels slower than a tap. */}
             <motion.div

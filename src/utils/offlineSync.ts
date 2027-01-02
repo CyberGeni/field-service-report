@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase';
 import { ServiceRecord } from '../types';
 import { readCache, writeCache } from './offlineCache';
 import { PHOTO_BUCKET, readLocalPhoto } from './photoStore';
+import { reportError, track } from '../lib/analytics';
 
 /**
  * A change made on the device that Supabase has not accepted yet.
@@ -242,6 +243,8 @@ export interface FlushResult {
  * for a single day build on each other, and replaying them out of order would leave
  * the database holding a version of the day the user never had.
  */
+const reportedFailures = new Set<string>();
+
 const runFlush = async (userId: string, name: OutboxName): Promise<FlushResult> => {
   let flushed = 0;
 
@@ -253,6 +256,13 @@ const runFlush = async (userId: string, name: OutboxName): Promise<FlushResult> 
       await applyOperation(userId, next);
     } catch (err) {
       console.error('Could not sync pending change:', err);
+      // Offline is expected; a failure with a connection is a bug worth seeing
+      if (navigator.onLine && !reportedFailures.has(next.id)) {
+        // Once per change: the queue retries the same one on every flush
+        reportedFailures.add(next.id);
+        track('sync_failed', { operation: next.kind, queue: name });
+        reportError(err, 'sync', { operation: next.kind, queue: name });
+      }
       return { flushed, pending: readOutbox(userId, name).length, failed: true };
     }
 

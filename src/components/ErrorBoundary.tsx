@@ -1,9 +1,12 @@
 import React from 'react';
 import { AlertCircle, RotateCcw } from 'lucide-react';
+import { reportError } from '../lib/analytics';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
   onReset?: () => void;
+  /** Which screen this guards, sent with the crash report */
+  screen?: string;
 }
 
 interface ErrorBoundaryState {
@@ -25,6 +28,8 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('Screen failed to render:', error, info.componentStack);
+    // The boundary catches this before autocapture could, so it is reported here
+    reportError(error, 'render', { screen: this.props.screen, component_stack: info.componentStack });
   }
 
   handleReset = () => {

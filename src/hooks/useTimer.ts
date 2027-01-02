@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { TimerState } from '../types';
 import { toPreachingActivity } from '../utils/activityTypes';
 import { reportTimer } from '../utils/notifications';
+import { track } from '../lib/analytics';
 
 const TIMER_STORAGE_KEY = 'fieldService_timer';
 
@@ -86,6 +87,7 @@ export const useTimer = () => {
 
   const startTimer = () => {
     const now = Date.now();
+    track(timerState.isPaused ? 'timer_resumed' : 'timer_started', { service_type: timerState.serviceType });
     setTimerState(prev => {
       if (prev.isPaused) {
         // Resuming from pause
@@ -108,6 +110,7 @@ export const useTimer = () => {
   };
 
   const pauseTimer = () => {
+    track('timer_paused', { service_type: timerState.serviceType });
     setTimerState(prev => ({
       ...prev,
       isPaused: true,
@@ -124,6 +127,7 @@ export const useTimer = () => {
   const stopTimer = () => {
     const finalTime = timerState.totalTime;
     const serviceType = timerState.serviceType;
+    track('timer_stopped', { service_type: serviceType, minutes: Math.round(finalTime / 60000) });
     const newState = clearedState(serviceType);
     setTimerState(newState);
     localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(newState));

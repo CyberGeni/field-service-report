@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { User, Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { resetUser, track } from '../lib/analytics'
 
 // The session as last seen by any screen. Every component calls this hook for itself,
 // and one opened later would otherwise start from "nobody signed in" until its own
@@ -71,6 +72,7 @@ export function useAuth() {
     })
 
     console.log('Sign in result:', error ? error.message : 'ok')
+    if (!error) track('signed_in')
 
     // Return the result object - don't throw errors
     return { data, error }
@@ -85,6 +87,7 @@ export function useAuth() {
     })
 
     console.log('Sign up result:', error ? error.message : 'ok')
+    if (!error) track('signed_up')
 
     // Return the result object - don't throw errors
     return { data, error }
@@ -92,7 +95,12 @@ export function useAuth() {
 
   const signOut = async () => {
     const { error } = await supabase.auth.signOut()
-    
+    if (!error) {
+      track('signed_out')
+      // The next person on this phone starts as someone new
+      resetUser()
+    }
+
     // Return the result object - don't throw errors
     return { error }
   }

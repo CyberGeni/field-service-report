@@ -4,6 +4,7 @@ import { ServiceRecord } from '../types';
 import { addMonths, getCurrentMonth } from '../utils/dateUtils';
 import { MINUTES_PER_HOUR, ReportRounding } from '../utils/reportRounding';
 import { enqueueOperation } from '../utils/offlineSync';
+import { track } from '../lib/analytics';
 
 export interface ReportSubmission {
   copiedAt: string; // ISO timestamp of the copy that settled the month
@@ -292,6 +293,7 @@ export const useReportSubmissions = (userId?: string) => {
       if (!userId) return;
 
       const entry: ReportSubmission = { ...submission, copiedAt: new Date().toISOString() };
+      track('report_copied', { month: monthKey });
 
       // Settle the month on screen first: the copy has already happened, and the user
       // should not be nagged again while a round-trip is in flight.

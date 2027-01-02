@@ -7,6 +7,7 @@ import { useOnlineStatus } from './useOnlineStatus';
 import { readCache, writeCache } from '../utils/offlineCache';
 import { countPendingChanges, enqueueOperation, flushOutbox, readOutbox, subscribeOutbox } from '../utils/offlineSync';
 import { getErrorMessage } from '../utils/errors';
+import { reportError, track } from '../lib/analytics';
 import { getActivityLabel, toPreachingActivity } from '../utils/activityTypes';
 
 const RECORDS_CACHE = 'records';
@@ -318,6 +319,7 @@ export const useStorage = () => {
 
     } catch (err: unknown) {
       console.error('❌ Error loading data:', err);
+      if (navigator.onLine) reportError(err, 'load_records');
       // A failed refresh is only an error when there is nothing to fall back on
       if (!cachedRecords) setError(getErrorMessage(err));
     } finally {
@@ -375,6 +377,7 @@ export const useStorage = () => {
         setTimeout(() => loadUserSettings(retryCount + 1), delay);
       } else {
         console.error('💥 Failed to load settings after 3 retries');
+        if (navigator.onLine) reportError(err, 'load_settings');
         if (!settingsLoadedRef.current) {
           console.log('🔧 Using default settings as fallback');
           setSettings(DEFAULT_SETTINGS);
@@ -484,6 +487,13 @@ export const useStorage = () => {
 
     const isEdit = records.some(existing => existing.id === record.id);
     const merged = isEdit ? record : mergeRecordsForDate(record);
+    track(isEdit ? 'time_edited' : 'time_logged', {
+      activity: record.type,
+      minutes: record.hours * 60 + record.minutes,
+      // Logged for an earlier day rather than today
+      backdated: record.date < new Date().toLocaleDateString('en-CA'),
+      online: navigator.onLine
+    });
 
     const nextRecords = sortByDateDescending(
       isEdit
@@ -517,6 +527,7 @@ export const useStorage = () => {
 
     setError(null);
 
+    track('time_deleted');
     const nextRecords = records.filter(record => record.id !== id);
     setRecords(nextRecords);
     cacheRecords(user.id, nextRecords);

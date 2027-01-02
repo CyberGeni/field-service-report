@@ -7,6 +7,7 @@ import { useToast } from '../components/ui/toast';
 import { readCache, writeCache } from '../utils/offlineCache';
 import { enqueueOperation, flushOutbox, readOutbox } from '../utils/offlineSync';
 import { getErrorMessage } from '../utils/errors';
+import { reportError, track } from '../lib/analytics';
 import { compressPhoto, forgetPhotoUrl, primePhotoUrl, removeLocalPhoto, savePhotoLocally } from '../utils/photoStore';
 
 /**
@@ -313,6 +314,7 @@ const load = (userId: string): Promise<string | null> => {
       return null;
     } catch (err: unknown) {
       console.error('Error loading people:', err);
+      if (navigator.onLine) reportError(err, 'load_people');
 
       // Offline is a state, not a failure: what is on screen is the last copy synced
       const haveCopy = readCache(STUDENTS_CACHE, userId) !== null;
@@ -394,6 +396,7 @@ export const useStudents = () => {
     };
 
     commit(userId, [...snapshot.students, student], snapshot.visits);
+    track('person_added', { status: student.status, with_location: Boolean(student.location) });
     queueAndSync(userId, [{ kind: 'upsertStudent', row: studentRow(student) }]);
 
     if (!options.silent) {
@@ -429,6 +432,7 @@ export const useStudents = () => {
     const userId = requireUser();
     const existing = snapshot.students.find(student => student.id === id);
     if (!existing) throw new Error('Person not found');
+    track('person_deleted', { status: existing.status });
 
     commit(
       userId,
@@ -531,6 +535,7 @@ export const useStudents = () => {
     };
 
     const studentOperations = commitVisits(userId, [...snapshot.visits, visit], student.id, [{ kind: 'saved', visit }]);
+    track('visit_logged', { is_study: visit.is_study, with_notes: Boolean(visit.notes) });
     // The call is sent before the person it updates, so a failure in between never
     // leaves a last-visit date pointing at a call the server does not have
     queueAndSync(userId, [{ kind: 'upsertStudentVisit', row: visitRow(visit) }, ...studentOperations]);
@@ -578,6 +583,7 @@ export const useStudents = () => {
     const userId = requireUser();
     const existing = snapshot.visits.find(visit => visit.id === id);
     if (!existing) return;
+    track('visit_deleted');
 
     const studentOperations = commitVisits(
       userId,
