@@ -324,7 +324,7 @@ function App() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-page pb-[calc(env(safe-area-inset-bottom)+104px)]">
+    <div className="min-h-[100dvh] bg-page pb-[calc(max(8px,env(safe-area-inset-bottom))+84px)]">
       <div className="max-w-md mx-auto">
         {/* Main Content */}
         <main className="px-5 pt-[max(20px,env(safe-area-inset-top))]">
